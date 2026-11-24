@@ -377,6 +377,22 @@
 	white-space: pre-wrap;
 }
 
+/* Obsidian sets `user-select: none` on <body> and restores `text` only inside
+   content areas (.cm-content, .markdown-preview-view). The card layer sits
+   outside both, so message text must opt back in to be selectable and
+   copyable without entering edit mode. The header (author, buttons) and the
+   composer buttons stay non-selectable. */
+.irc-card .irc-quote,
+.irc-card .irc-body {
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.irc-card .irc-body button {
+	-webkit-user-select: none;
+	user-select: none;
+}
+
 .irc-body {
 	color: var(--text-normal);
 	word-break: break-word;
