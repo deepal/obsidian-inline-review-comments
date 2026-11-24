@@ -175,6 +175,7 @@ export function createEditorExtension(plugin: InlineReviewCommentPlugin): Extens
 				view.contentDOM.classList.toggle("irc-has-comments", comments.length > 0);
 				applyMargin(scroller, comments.length > 0 ? margin : null);
 				layer.setWidth(margin.cardWidth);
+				layer.setMaxHeight(plugin.settings.cardMaxHeight);
 				layer.setLeft(margin.cardLeft);
 
 				// Position cards in *content* coordinates (independent of scroll),

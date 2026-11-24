@@ -226,10 +226,15 @@ Open **Settings → Inline Review Comments** to configure:
 | Auto-insert author when typing %% | On | Creates a comment when you type `%%`, with your name if configured, and focuses its card's text box. |
 | Hide comment markers in Live Preview | On | Collapses the whole comment to an inline indicator until the cursor enters it. Source mode keeps the text visible. |
 | Card width | 240 px | Sets the card width from 180 to 360 px, in steps of 10 px. |
+| Card max height | 0 (no limit) | Caps how tall a card can grow, from 160 to 800 px in steps of 20 px; the messages scroll inside the card while the reply box stays in view. 0 keeps cards at their full height. |
 | Gravatar email | Blank | Select **Apply** to use Gravatar on markers and cards whose author matches your name. |
 
 Cards reserve space on the right when a note contains comments. If the writing
 area feels cramped, widen the note pane or reduce **Card width**.
+
+When a card sits at the very end of a note, the plugin adds just enough scroll
+room below it for the card to clear Obsidian's status bar. There is no setting
+for this, and notes whose last card ends well above the bottom are unchanged.
 
 ## Storage and privacy
 

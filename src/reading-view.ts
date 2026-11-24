@@ -143,6 +143,7 @@ export class ReadingViewManager {
 		state.scroller.classList.toggle("irc-has-comments", comments.length > 0);
 		applyMargin(state.scroller, comments.length > 0 ? margin : null);
 		state.layer.setWidth(margin.cardWidth);
+		state.layer.setMaxHeight(this.plugin.settings.cardMaxHeight);
 		state.layer.setLeft(margin.cardLeft);
 		// Toggling readable line length resizes the sizer but not the scroller.
 		// Re-observing an element re-fires the observer, so only observe a new one.

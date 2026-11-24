@@ -127,6 +127,36 @@
 	transition: box-shadow 0.12s ease, border-color 0.12s ease;
 }
 
+/* Card max height (a setting; the layer only gets this class when a limit is
+   set, so the default is the unlimited card). The messages scroll inside the
+   card while the status line and the reply box stay in view. */
+.irc-cards-limited .irc-card {
+	display: flex;
+	flex-direction: column;
+	max-height: var(--irc-card-max-height);
+}
+
+.irc-cards-limited .irc-card > * {
+	flex: 0 0 auto;
+}
+
+.irc-cards-limited .irc-card > .irc-messages {
+	flex: 0 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+}
+
+/* Invisible 1px marker below the last card: stretches the scroll range so the
+   card can clear Obsidian's status bar. Positioned by card-layer.ts. */
+.irc-margin-spacer {
+	position: absolute;
+	left: 0;
+	width: 1px;
+	height: 1px;
+	visibility: hidden;
+	pointer-events: none;
+}
+
 .irc-card:hover {
 	box-shadow: var(--shadow-l, 0 4px 16px rgba(0, 0, 0, 0.25));
 	border-color: var(--interactive-accent);

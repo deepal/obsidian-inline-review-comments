@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CARD_GAP, EDGE_GAP, MIN_CARD_WIDTH, MIN_TEXT_WIDTH, computeMarginLayout, measureMargin, parsePx } from "../src/margin-geometry.ts";
+import { CARD_GAP, EDGE_GAP, MIN_CARD_WIDTH, MIN_TEXT_WIDTH, STATUS_BAR_GAP, bottomReach, computeMarginLayout, measureMargin, parsePx, statusBarClearance } from "../src/margin-geometry.ts";
 
 const desktop = { paddingLeft: 32, paddingRight: 32, cardWidth: 240 };
 const needed = (card) => CARD_GAP + card + EDGE_GAP;
@@ -132,4 +132,29 @@ test("parsePx accepts pixel lengths only", () => {
 	assert.equal(parsePx("80%"), null);
 	assert.equal(parsePx(""), null);
 	assert.equal(parsePx("calc(80% + 10px)"), null);
+});
+
+// Obsidian's status bar floats over the bottom-right corner of the pane.
+const pane = { left: 0, right: 1000, top: 40, bottom: 800 };
+
+test("status bar clearance is the bar's overlap with the pane's bottom edge plus a gap", () => {
+	const bar = { left: 800, right: 1000, top: 776, bottom: 800 };
+	assert.equal(statusBarClearance(pane, bar), 24 + STATUS_BAR_GAP);
+	// A bar inset from the window edge still covers the pane down to its top edge.
+	assert.equal(statusBarClearance(pane, { left: 800, right: 990, top: 770, bottom: 790 }), 30 + STATUS_BAR_GAP);
+});
+
+test("no clearance without a bar, with an empty or hidden bar, or when the bar is not over the pane", () => {
+	assert.equal(statusBarClearance(pane, null), 0);
+	assert.equal(statusBarClearance(pane, { left: 0, right: 0, top: 0, bottom: 0 }), 0, "display: none gives an empty box");
+	assert.equal(statusBarClearance(pane, { left: 1000, right: 1200, top: 776, bottom: 800 }), 0, "bar in the next pane");
+	assert.equal(statusBarClearance(pane, { left: -200, right: 0, top: 776, bottom: 800 }), 0, "bar in the previous pane");
+	assert.equal(statusBarClearance(pane, { left: 800, right: 1000, top: 800, bottom: 824 }), 0, "bar below the pane, in its own row");
+});
+
+test("the scroll range reaches the last card's bottom plus the clearance, and only then", () => {
+	assert.equal(bottomReach(900, 32), 932);
+	assert.equal(bottomReach(900, 0), null);
+	assert.equal(bottomReach(-Infinity, 32), null, "no cards, no spacer");
+	assert.equal(bottomReach(NaN, 32), null);
 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { normalizeSettings, legacyUsername, DEFAULT_SETTINGS } from "../src/settings-data.ts";
+import { normalizeSettings, normalizeCardMaxHeight, legacyUsername, DEFAULT_SETTINGS } from "../src/settings-data.ts";
 
 test("missing or invalid stored settings fall back to defaults", () => {
 	for (const value of [undefined, null, [], "invalid", 42]) {
@@ -24,6 +24,17 @@ test("valid settings survive and card width stays within the supported range", (
 	assert.equal(normalizeSettings({ cardWidth: NaN }).cardWidth, 240);
 	assert.equal(normalizeSettings({ cardWidth: 175 }).cardWidth, 180);
 	assert.equal(normalizeSettings({ cardWidth: 253 }).cardWidth, 250);
+});
+
+test("card max height defaults to no limit and snaps other values to the supported range", () => {
+	assert.equal(DEFAULT_SETTINGS.cardMaxHeight, 0);
+	assert.equal(normalizeSettings({}).cardMaxHeight, 0, "settings saved before this option keep unlimited cards");
+	for (const value of [undefined, null, "400", NaN, Infinity, -50, 0, 5]) assert.equal(normalizeCardMaxHeight(value), 0, String(value));
+	assert.equal(normalizeCardMaxHeight(400), 400);
+	assert.equal(normalizeCardMaxHeight(405), 400);
+	assert.equal(normalizeCardMaxHeight(60), 160, "too short to hold the header and the reply box");
+	assert.equal(normalizeCardMaxHeight(2000), 800);
+	assert.equal(normalizeSettings({ cardMaxHeight: 450 }).cardMaxHeight, 460);
 });
 
 // data.json written by 4.x still carries the shared author name.

@@ -293,6 +293,21 @@ test("initial cards show one comment composer, then rendered text and a reply co
 	assert.equal(posted.querySelector(".irc-initial"), null); assert.ok(posted.querySelector(".irc-reply")); assert.equal(posted.querySelector(".irc-rendered-body").textContent, "Posted");
 });
 
+test("a card keeps its messages in one scrollable wrapper and its reply box outside it", () => {
+	const f = composerFixture(), drafts = new DraftStore();
+	const cb = { app: f.app, drafts, sourcePath: "Note.md", onEscape() {}, onPost: async () => true, onReply: async () => true, onDelete() {}, onResolve() {}, renderBody(el, text) { el.setText(text); } };
+	const thread = parseComments(commentMarkdown("Alice", "First", "Quoted text", "one") + " " + commentMarkdown("Bob", "Second", null, "two"));
+	const card = buildCard(thread, cb, new Component());
+	const wrappers = card.querySelectorAll(".irc-messages");
+	assert.equal(wrappers.length, 1);
+	assert.equal(wrappers[0].parentElement, card);
+	assert.equal(wrappers[0].children.filter((child) => child.classes.has("irc-message")).length, 2);
+	assert.equal(card.querySelectorAll(".irc-message").length, 2, "no message sits outside the wrapper");
+	const reply = card.querySelector(".irc-reply");
+	assert.equal(reply.parentElement, card, "the reply box stays in view while the messages scroll");
+	assert.equal(wrappers[0].contains(reply), false);
+});
+
 test("card redraws preserve focused draft and selection without stealing a later focus", async () => {
 	const f = composerFixture(), drafts = new DraftStore(); f.box.remove(); drafts.start("Note.md", "id").update("text", 1, 3, "forward");
 	const cb = { app: f.app, drafts, sourcePath: "Note.md", onEscape() {}, onPost: async () => true, onReply: async () => true, onDelete() {}, onResolve() {}, renderBody() {} };

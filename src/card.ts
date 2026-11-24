@@ -34,9 +34,11 @@ export function buildCard(thread: ParsedComment[], cb: CardCallbacks, owner: Com
 	const card = createDiv({ cls: "irc-card" });
 	if (thread.length > 1) card.addClass("irc-thread");
 	let initialBox: HTMLElement | undefined;
+	// The messages scroll inside this wrapper when a card max height is set; the reply box stays outside it.
+	const messages = card.createDiv({ cls: "irc-messages" });
 
 	thread.forEach((comment, i) => {
-		const message = card.createDiv({ cls: "irc-message" });
+		const message = messages.createDiv({ cls: "irc-message" });
 		if (comment.id) message.dataset.ircCommentId = comment.id;
 		const draft = cb.drafts.initial(cb.sourcePath, comment);
 		const editDraft = draft ? undefined : cb.drafts.edit(cb.sourcePath, comment);
