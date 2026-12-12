@@ -199,6 +199,11 @@
 	overflow-y: hidden;
 }
 
+/* Set by composer.ts when the text is taller than the field's limit. */
+.irc-reply-input.irc-reply-input-capped {
+	overflow-y: auto;
+}
+
 .irc-reply-input:focus {
 	border-color: var(--interactive-accent);
 	outline: none;
