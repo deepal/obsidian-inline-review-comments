@@ -82,3 +82,19 @@ for (const kind of ["direct table", "nested table", "foreign-window table", "amb
   } finally { globalThis.HTMLTableElement = previous; main.window.close(); foreign.window.close(); }
  });
 }
+
+test("hidden cards clear the layer and release the margin reserve in Reading view", () => {
+ const dom = new JSDOM(""), doc = dom.window.document, scroller = doc.createElement("div");
+ scroller.classList.add("irc-has-comments");
+ scroller.style.setProperty("--irc-reserve", "260px");
+ let cleared = 0, rendered = 0, tables = 0;
+ const state = { wrapper: doc.body, scroller, sourcePath: "Synthetic.md", text: "A %% review %% B",
+  tables: { update() { tables++; } }, layer: { clear() { cleared++; }, render() { rendered++; } } };
+ doc.body.appendChild(scroller);
+ const manager = new ReadingViewManager({ settings: { enabled: true, cardsHidden: true, cardWidth: 240 }, drafts: { observe() { assert.fail("hidden cards read no comments"); } } });
+ manager.draw(state);
+ assert.equal(cleared, 1); assert.equal(rendered, 0); assert.equal(tables, 1);
+ assert.equal(scroller.classList.contains("irc-has-comments"), false);
+ assert.equal(scroller.style.getPropertyValue("--irc-reserve"), "");
+ dom.window.close();
+});

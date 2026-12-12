@@ -17,6 +17,7 @@ import { activeEditorView, owningNoteView } from "./editor-host";
 import { tableRowForLine, TableResizeObserver } from "./table-anchor";
 import { encodeComment } from "./comment-context";
 import { applyMargin, computeMarginLayout, measureMargin } from "./margin-geometry";
+import { cardsVisible } from "./settings-data";
 import type InlineReviewCommentPlugin from "./main";
 
 /**
@@ -153,7 +154,7 @@ export function createEditorExtension(plugin: InlineReviewCommentPlugin): Extens
 				const layer = this.layer!;
 				const scroller = view.scrollDOM;
 
-				if (!plugin.settings.enabled) {
+				if (!cardsVisible(plugin.settings)) {
 					this.cancelDraftFocus();
 					layer.clear();
 					this.tables.update([]);

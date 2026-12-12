@@ -155,6 +155,22 @@ test("commands and typed %% share identified draft creation; code and disabled e
 	}
 });
 
+test("typed %% with the cards hidden expands the comment and shows the cards again", async () => {
+	for (const author of ["Alice", null]) {
+		const shown = [];
+		const plugin = { settings: { enabled: true, autoInsertOnType: true, cardsHidden: true }, author: { get: () => author }, resolveAuthor: async () => "Bob", drafts: new DraftStore(), setCardsHidden: async (hidden) => { shown.push(hidden); plugin.settings.cardsHidden = hidden; } };
+		const view = { dom: { isConnected: true }, focus() {}, state: EditorState.create({ doc: "%", extensions: [editorInfoField, createAutoCommentExtension(plugin)] }), dispatch(spec) { this.state = this.state.update(spec).state; } };
+		const handler = view.state.facet(EditorView.inputHandler)[0];
+		if (author !== null) assert.equal(handler(view, 1, 1, "%"), true);
+		else { handler(view, 1, 1, "%"); view.dispatch({ changes: { from: 1, insert: "%" } }); await tick(); }
+		assert.equal(parseComments(view.state.doc.toString()).length, 1, String(author));
+		assert.deepEqual(shown, [false], "the cards come back with the new comment");
+	}
+	const plugin = { settings: { enabled: true, autoInsertOnType: true, cardsHidden: true }, author: { get: () => "Alice" }, drafts: new DraftStore(), setCardsHidden: async () => assert.fail("a rejected insertion must not show the cards") };
+	const view = { state: EditorState.create({ doc: "`x% y`", extensions: [editorInfoField, createAutoCommentExtension(plugin)] }), dispatch(spec) { this.state = this.state.update(spec).state; } };
+	assert.equal(view.state.facet(EditorView.inputHandler)[0](view, 3, 3, "%"), false);
+});
+
 // First comment on a new device: the input handler cannot wait for the author
 // prompt, so the "%" is typed normally and the "%%" expands once answered.
 test("typed %% before an author is chosen expands after the prompt, or stays plain when dismissed", async () => {

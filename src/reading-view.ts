@@ -13,6 +13,7 @@ import {
 import { CardLayer, AnchorItem } from "./card-layer";
 import { tableRowForLine, TableResizeObserver } from "./table-anchor";
 import { applyMargin, computeMarginLayout, measureMargin } from "./margin-geometry";
+import { cardsVisible } from "./settings-data";
 import type InlineReviewCommentPlugin from "./main";
 
 interface ReadingLayerState {
@@ -126,7 +127,7 @@ export class ReadingViewManager {
 			return;
 		}
 
-		if (!this.plugin.settings.enabled) {
+		if (!cardsVisible(this.plugin.settings)) {
 			state.layer.clear();
 			state.tables.update([]);
 			state.scroller.classList.remove("irc-has-comments");

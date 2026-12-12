@@ -3,10 +3,17 @@ import { EditorView } from "@codemirror/view";
 import type InlineReviewCommentPlugin from "./main";
 import { insertDraft } from "./draft-creation";
 
+/** Creating a comment while the cards are hidden brings them back, so the new card can open. */
+function revealCards(plugin: InlineReviewCommentPlugin): void {
+	if (plugin.settings.cardsHidden) void plugin.setCardsHidden(false);
+}
+
 /**
  * When the user types the second `%` of a fresh `%%`, expand it into a full
  * comment placeholder, then focus its margin composer. Gated on the
  * `autoInsertOnType` setting; a single undo reverts to a plain `%%`.
+ *
+ * While the cards are hidden, the expansion shows them again.
  *
  * Before an author is chosen on this device, the `%` is typed as usual and
  * the `%%` becomes a comment once the author prompt is answered, since an
@@ -24,12 +31,16 @@ export function createAutoCommentExtension(plugin: InlineReviewCommentPlugin): E
 		if (from >= 2 && doc.sliceString(from - 2, from - 1) === "%") return false;
 
 		const author = plugin.author.get();
-		if (author !== null) return insertDraft(view, plugin.drafts, author, from - 1, to);
+		if (author !== null) {
+			const inserted = insertDraft(view, plugin.drafts, author, from - 1, to);
+			if (inserted) revealCards(plugin);
+			return inserted;
+		}
 		void plugin.resolveAuthor().then((chosen) => {
 			// Expand only if the typed "%%" is still where it was.
 			if (chosen === null || !view.dom.isConnected || view.state.sliceDoc(from - 1, from + 1) !== "%%") return;
 			view.focus();
-			insertDraft(view, plugin.drafts, chosen, from - 1, from + 1);
+			if (insertDraft(view, plugin.drafts, chosen, from - 1, from + 1)) revealCards(plugin);
 		});
 		return false;
 	});
