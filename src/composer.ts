@@ -7,6 +7,18 @@ interface ComposerOptions {
 	onCancel?: () => void;
 }
 
+/** Class set while the text is taller than the field, so the field scrolls (see styles.css). */
+export const CAPPED_CLASS = "irc-reply-input-capped";
+const MAX_VIEWPORT_FRACTION = 0.4;
+const MIN_MAX_HEIGHT = 120;
+const FALLBACK_MAX_HEIGHT = 320;
+
+/** The tallest the text field may grow: 40% of the window's visible height, never under 120px. */
+export function composerMaxHeight(viewportHeight: number | undefined): number {
+	if (!viewportHeight || !Number.isFinite(viewportHeight) || viewportHeight <= 0) return FALLBACK_MAX_HEIGHT;
+	return Math.max(MIN_MAX_HEIGHT, Math.round(viewportHeight * MAX_VIEWPORT_FRACTION));
+}
+
 /** Shared initial-comment/reply form. All resources belong to the card owner. */
 export function buildComposer(parent: HTMLElement, app: App, owner: Component, draft: ComposerDraft, initial: boolean, post: (text: string) => Promise<boolean>, escape: () => void, options: ComposerOptions = {}): HTMLElement {
 	const box = parent.createDiv({ cls: `irc-composer ${options.edit ? "irc-edit-composer" : initial ? "irc-initial" : "irc-reply"}` });
@@ -30,8 +42,15 @@ export function buildComposer(parent: HTMLElement, app: App, owner: Component, d
 		if (disposed || !input.isConnected || input.clientWidth === 0) return;
 		// Reset first so deleting text shrinks the field. scrollHeight includes
 		// padding; add the borders because the input uses border-box sizing.
+		const scrollTop = input.scrollTop;
 		input.setCssProps({ height: "auto" });
-		input.setCssProps({ height: `${input.scrollHeight + input.offsetHeight - input.clientHeight}px` });
+		const wanted = input.scrollHeight + input.offsetHeight - input.clientHeight;
+		const limit = composerMaxHeight(input.win.innerHeight);
+		// Past the limit the field stops growing and scrolls inside itself, so a
+		// huge paste cannot push the send button out of the card.
+		input.setCssProps({ height: `${Math.min(wanted, limit)}px` });
+		input.classList.toggle(CAPPED_CLASS, wanted > limit);
+		if (wanted > limit) input.scrollTop = scrollTop;
 	};
 	const capture = () => draft.update(input.value, input.selectionStart, input.selectionEnd, input.selectionDirection);
 	const paint = () => {

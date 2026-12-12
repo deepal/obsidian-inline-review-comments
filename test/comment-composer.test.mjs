@@ -29,7 +29,7 @@ const bundle = await build({ stdin: { contents: `
 });
 const api = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`);
 const { DraftStore, ComposerDraft, commentMarkdown, initialCommentChange, parseComments, Component, Notice, buildComposer, buildCard, CardLayer, EditorState, EditorView, editorInfoField, insertDraft, createAutoCommentExtension, createEditorExtension, MarkdownView, MapMode, ReadingViewManager, TFile } = api;
-const { editCommentChange } = api;
+const { editCommentChange, composerMaxHeight, CAPPED_CLASS } = api;
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 const apply = (text, change) => text.slice(0, change.from) + change.insert + text.slice(change.to);
 
@@ -238,6 +238,7 @@ test("composers expand for long input, shrink on clearing, reflow on width chang
 	const f = composerFixture();
 	const observer = ResizeObserver.instances.find((item) => item.observed.has(f.input));
 	const compactHeight = parseFloat(f.input.style.height);
+	f.input.win.innerHeight = 4000; // limit 1600px: these cases stay under it
 	f.input.scrollHeight = 600; f.type("A lengthy draft\n".repeat(30));
 	assert.ok(parseFloat(f.input.style.height) >= f.input.scrollHeight);
 	assert.ok(parseFloat(f.input.style.height) > 140); assert.equal(f.draft.text, f.input.value);
@@ -250,6 +251,24 @@ test("composers expand for long input, shrink on clearing, reflow on width chang
 	f.owner.unload(); assert.equal(observer.observed.size, 0);
 	const lastHeight = f.input.style.height; f.input.clientWidth = 50; observer.callback();
 	assert.equal(f.input.style.height, lastHeight);
+});
+
+test("composer limits its own height to 40% of the window and scrolls inside past that", () => {
+	assert.equal(composerMaxHeight(1000), 400); assert.equal(composerMaxHeight(200), 120);
+	assert.equal(composerMaxHeight(undefined), 320); assert.equal(composerMaxHeight(0), 320); assert.equal(composerMaxHeight(NaN), 320);
+	const f = composerFixture();
+	f.input.win.innerHeight = 800; // limit 320px; the fake input has a 2px border (offsetHeight 80, clientHeight 78)
+	f.input.scrollHeight = 150; f.type("short\n".repeat(5));
+	assert.equal(f.input.style.height, "152px"); assert.equal(f.input.classList.contains(CAPPED_CLASS), false);
+	f.input.scrollHeight = 5000; f.type("line\n".repeat(150));
+	assert.equal(f.input.style.height, "320px"); assert.equal(f.input.classList.contains(CAPPED_CLASS), true);
+	assert.equal(f.draft.text, "line\n".repeat(150)); // the full text stays in the field
+	f.input.scrollHeight = 40; f.draft.clear();
+	assert.equal(parseFloat(f.input.style.height), 42); assert.equal(f.input.classList.contains(CAPPED_CLASS), false);
+	f.input.win.innerHeight = 400; f.input.scrollHeight = 5000; f.type("x\n".repeat(150)); // a smaller window lowers the limit
+	assert.equal(f.input.style.height, "160px"); assert.equal(f.input.classList.contains(CAPPED_CLASS), true);
+	assert.ok(f.box.children.includes(f.send) && f.send.isConnected); // the send button stays inside the composer
+	f.owner.unload();
 });
 
 test("composer width notifications coalesce and teardown cancels their pending resize", () => {
