@@ -3,6 +3,7 @@ export interface InlineReviewSettings {
 	showExplorerBadges: boolean;
 	cardWidth: number;
 	hideCommentMarkers: boolean;
+	highlightCommentedText: boolean;
 	autoInsertOnType: boolean;
 	overrideToggleComment: boolean;
 }
@@ -12,6 +13,7 @@ export const DEFAULT_SETTINGS: InlineReviewSettings = {
 	showExplorerBadges: false,
 	cardWidth: 240,
 	hideCommentMarkers: true,
+	highlightCommentedText: false,
 	autoInsertOnType: true,
 	overrideToggleComment: true,
 };
@@ -26,6 +28,7 @@ export function normalizeSettings(raw: unknown): InlineReviewSettings {
 		cardWidth: typeof data.cardWidth === "number" && Number.isFinite(data.cardWidth)
 			? Math.min(360, Math.max(180, Math.round(data.cardWidth / 10) * 10)) : DEFAULT_SETTINGS.cardWidth,
 		hideCommentMarkers: typeof data.hideCommentMarkers === "boolean" ? data.hideCommentMarkers : DEFAULT_SETTINGS.hideCommentMarkers,
+		highlightCommentedText: typeof data.highlightCommentedText === "boolean" ? data.highlightCommentedText : DEFAULT_SETTINGS.highlightCommentedText,
 		autoInsertOnType: typeof data.autoInsertOnType === "boolean" ? data.autoInsertOnType : DEFAULT_SETTINGS.autoInsertOnType,
 		overrideToggleComment: typeof data.overrideToggleComment === "boolean" ? data.overrideToggleComment : DEFAULT_SETTINGS.overrideToggleComment,
 	};

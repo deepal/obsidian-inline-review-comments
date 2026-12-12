@@ -6,6 +6,7 @@ import { mentionExtension } from "./mention-extension.ts";
 import { Editor, Plugin } from "obsidian";
 import { createEditorExtension } from "./editor-extension";
 import { createHideMarkersExtension } from "./hide-markers";
+import { createHighlightCommentedTextExtension } from "./highlight-commented-text";
 import { createAutoCommentExtension } from "./auto-comment";
 import { ReadingViewManager } from "./reading-view";
 import { RenderedMarkerManager } from "./rendered-markers";
@@ -74,6 +75,7 @@ export default class InlineReviewCommentPlugin extends Plugin {
 			createEditorExtension(this),
 			this.markerManager.editorExtension(),
 			createHideMarkersExtension(this),
+			createHighlightCommentedTextExtension(this),
 			createAutoCommentExtension(this),
 		]);
 		this.registerMarkdownPostProcessor(this.readingManager.handleBlock);

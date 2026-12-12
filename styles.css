@@ -496,3 +496,15 @@
 	width: var(--icon-xs);
 	height: var(--icon-xs);
 }
+
+/* Quoted passage of a comment. Uses the theme's own highlight color, so it
+   follows light/dark and the user's theme; it is display-only. */
+.irc-active .irc-commented-text {
+	background-color: var(--highlight-background, var(--text-highlight-bg, rgba(255, 208, 0, 0.4)));
+	border-radius: var(--radius-s, 2px);
+}
+
+/* Callouts are painted by the editor and by the rendered-block pass; don't stack. */
+.irc-active .irc-commented-text .irc-commented-text {
+	background-color: transparent;
+}
