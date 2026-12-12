@@ -241,3 +241,59 @@ test("external data.json changes are adopted, refresh the views and leave the au
 	assert.equal(app.saved.at(-1).enabled, false);
 	assert.equal("username" in app.saved.at(-1), false);
 });
+
+test("hiding the cards is saved, survives a reload and keeps the rendering setting", async () => {
+	const app = device(), plugin = await load(app);
+	assert.equal(plugin.cardsVisible(), true);
+	assert.equal(typeof plugin.commands["toggle-cards"]?.callback, "function");
+	assert.equal(plugin.commands["toggle-cards"].name, "Toggle comment cards");
+
+	plugin.commands["toggle-cards"].callback();
+	await tick();
+	assert.equal(plugin.settings.cardsHidden, true);
+	assert.equal(plugin.settings.enabled, true);
+	assert.equal(plugin.cardsVisible(), false);
+	assert.equal(app.saved.at(-1).cardsHidden, true);
+
+	app.data = app.saved.at(-1);
+	const reloaded = await load(app);
+	assert.equal(reloaded.cardsVisible(), false);
+
+	reloaded.commands["toggle-cards"].callback();
+	await tick();
+	assert.equal(reloaded.cardsVisible(), true);
+	assert.equal(app.saved.at(-1).cardsHidden, false);
+});
+
+test("hiding the cards redraws every renderer, and creating a comment with the cards hidden shows them again", async () => {
+	const app = device(), plugin = await load(app);
+	let redraws = 0, claimed = 0;
+	const stateWhenClaimed = [];
+	plugin.editorRenderers.add({ redraw: () => redraws++, destroy() {}, insertComment: () => { claimed++; stateWhenClaimed.push(plugin.cardsVisible()); return true; } });
+	plugin.author.set("Bob");
+
+	const shown = command(plugin);
+	await tick();
+	assert.equal(claimed, 1, "a card composer is used while the cards are visible");
+	assert.deepEqual(shown.inserted, []);
+
+	await plugin.setCardsHidden(true);
+	assert.equal(redraws, 1);
+	assert.equal(plugin.cardsVisible(), false);
+	const hidden = command(plugin);
+	await tick();
+	assert.equal(claimed, 2, "the new card composer opens");
+	assert.deepEqual(stateWhenClaimed, [true, true], "the cards are already back when the composer opens");
+	assert.deepEqual(hidden.inserted, [], "nothing is written raw into the text");
+	assert.equal(plugin.settings.cardsHidden, false);
+	assert.equal(plugin.cardsVisible(), true);
+	assert.equal(app.saved.at(-1).cardsHidden, false, "the shown state is saved");
+	assert.equal(redraws, 2, "the renderers redraw when the cards come back");
+});
+
+test("an external data.json change to the hidden state is adopted", async () => {
+	const app = device(), plugin = await load(app);
+	app.data = { cardsHidden: true };
+	await plugin.onExternalSettingsChange();
+	assert.equal(plugin.cardsVisible(), false);
+});

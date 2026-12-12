@@ -213,6 +213,17 @@ does not add a thread. The count stays visible when **Show review comments**
 is off and hides when you switch to a non-Markdown view. Hover over it to see
 which note is being counted. Custom status bar items are unavailable on mobile.
 
+### Show or hide the cards
+
+Select the **Toggle comment cards** icon in the header of a note, or run **Toggle
+comment cards** from the command palette, to hide every card and the margin
+reserved for them in all open notes and in Source, Live Preview, and Reading
+views. Select it again to bring them back. The choice is saved with the plugin
+settings, so it survives reloading Obsidian, and it works on mobile too. Hiding
+cards leaves the comment markers in the text and the status bar count untouched.
+Creating a comment while the cards are hidden, with **Insert comment at cursor**
+or by typing `%%`, shows the cards again so the new card opens as usual.
+
 ## Settings
 
 Open **Settings → Inline Review Comments** to configure:
@@ -374,6 +385,7 @@ the package is private and the release configuration does not publish to npm.
 | `src/comment-edit.ts` | Locates comments for deletion, replies, and thread resolution. |
 | `src/hide-markers.ts` | Adds inline indicators and collapses comments in Live Preview. |
 | `src/auto-comment.ts` | Expands typed comment markers into a template. |
+| `src/cards-toggle.ts` | Adds the show/hide cards icon to each Markdown view header. |
 | `src/render.ts` | Renders comment Markdown and handles links. |
 | `src/settings.ts` | Defines settings, defaults, and the settings tab. |
 | `src/main.ts` | Registers extensions, commands, and settings; manages the Toggle comment override. |
