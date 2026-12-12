@@ -1,6 +1,7 @@
 import { App, PluginSettingTab, type Events, type SettingDefinition, type SettingDefinitionItem } from "obsidian";
 import { BRIDGE_CHANGED, BRIDGE_DISCOVER, LEGACY_BRIDGE_CHANGED, LEGACY_BRIDGE_DISCOVER, isAgentBridge } from "./agent-bridge.ts";
 import type InlineReviewCommentPlugin from "./main";
+import { CARD_MAX_HEIGHT_MAX, CARD_MAX_HEIGHT_STEP, normalizeCardMaxHeight } from "./settings-data";
 export { DEFAULT_SETTINGS, legacyUsername, normalizeSettings, type InlineReviewSettings } from "./settings-data";
 
 const AUTHOR_CONTROL = "author";
@@ -123,6 +124,22 @@ export class InlineReviewSettingTab extends PluginSettingTab {
 					setting.addSlider((s) => s.setLimits(180, 360, 10).setValue(this.plugin.settings.cardWidth)
 						.onChange(async (value) => {
 							this.plugin.settings.cardWidth = value;
+							await this.plugin.saveSettings();
+							this.plugin.refreshAll();
+						}));
+				},
+			},
+			{
+				name: "Card max height",
+				desc: "Longest a review card can grow, in pixels. Longer threads scroll inside the card. 0 means no limit.",
+				render: (setting) => {
+					setting.addSlider((s) => s.setLimits(0, CARD_MAX_HEIGHT_MAX, CARD_MAX_HEIGHT_STEP)
+						.setValue(this.plugin.settings.cardMaxHeight)
+						.onChange(async (value) => {
+							const height = normalizeCardMaxHeight(value);
+							// Short limits would leave no room for the messages: snap up to the minimum.
+							if (height !== value) s.setValue(height);
+							this.plugin.settings.cardMaxHeight = height;
 							await this.plugin.saveSettings();
 							this.plugin.refreshAll();
 						}));

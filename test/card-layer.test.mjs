@@ -32,6 +32,73 @@ for (const position of ["static", "relative", "absolute"]) {
 	});
 }
 
+function layerFixture() {
+	const dom = new JSDOM(""), doc = dom.window.document, parent = doc.body;
+	parent.win = dom.window;
+	// Obsidian adds createDiv to every element; the layer and its spacer use it.
+	dom.window.HTMLElement.prototype.createDiv = function ({ cls } = {}) { const el = this.appendChild(doc.createElement("div")); if (cls) el.className = cls; return el; };
+	const layer = new CardLayer(parent, 240);
+	const place = (...heights) => {
+		layer.layoutItems = heights.map((_, i) => ({ key: `c${i}`, top: 0 }));
+		heights.forEach((h, i) => { const card = doc.createElement("div"); Object.defineProperty(card, "offsetHeight", { value: h }); layer.cards.set(`c${i}`, card); });
+		layer.layout();
+	};
+	const rect = (box) => ({ left: 0, top: 0, right: 0, bottom: 0, ...box });
+	return { dom, doc, parent, layer, place, rect };
+}
+
+test("card max height marks the layer limited and clears it for 0 or no value", () => {
+	const { dom, layer } = layerFixture();
+	layer.setMaxHeight(400);
+	assert.equal(layer.el.classList.contains("irc-cards-limited"), true);
+	assert.equal(layer.el.style.getPropertyValue("--irc-card-max-height"), "400px");
+	for (const unlimited of [0, undefined, NaN, -1]) {
+		layer.setMaxHeight(400);
+		layer.setMaxHeight(unlimited);
+		assert.equal(layer.el.classList.contains("irc-cards-limited"), false, String(unlimited));
+		assert.equal(layer.el.style.getPropertyValue("--irc-card-max-height"), "", String(unlimited));
+	}
+	dom.window.close();
+});
+
+test("a last card that reaches the end of the note gets a spacer clear of the status bar", () => {
+	const { dom, doc, parent, layer, place, rect } = layerFixture();
+	parent.getBoundingClientRect = () => rect({ left: 0, right: 1000, top: 40, bottom: 800 });
+	const bar = doc.createElement("div"); bar.className = "status-bar"; doc.body.appendChild(bar);
+	bar.getBoundingClientRect = () => rect({ left: 800, right: 1000, top: 776, bottom: 800 });
+	place(300, 200);
+	// Cards stack at 0..300 and 308..508; the bar covers 24px of the pane plus the gap.
+	const spacer = layer.el.querySelector(".irc-margin-spacer");
+	assert.ok(spacer);
+	assert.equal(spacer.style.top, `${508 + 24 + 8 - 1}px`);
+	assert.equal(layer.el.querySelectorAll(".irc-margin-spacer").length, 1);
+	place(300, 250);
+	assert.equal(layer.el.querySelectorAll(".irc-margin-spacer").length, 1, "the spacer is reused");
+	assert.equal(layer.el.querySelector(".irc-margin-spacer").style.top, `${558 + 24 + 8 - 1}px`);
+	layer.destroy();
+	assert.equal(doc.querySelector(".irc-margin-spacer"), null);
+	dom.window.close();
+});
+
+test("no spacer without a visible status bar over the pane, and cards are left where they are", () => {
+	const { dom, doc, parent, layer, place, rect } = layerFixture();
+	parent.getBoundingClientRect = () => rect({ left: 0, right: 1000, top: 40, bottom: 800 });
+	place(300);
+	assert.equal(layer.el.querySelector(".irc-margin-spacer"), null, "no status bar (mobile, or removed)");
+	const bar = doc.createElement("div"); bar.className = "status-bar"; doc.body.appendChild(bar);
+	bar.getBoundingClientRect = () => rect({});
+	place(300);
+	assert.equal(layer.el.querySelector(".irc-margin-spacer"), null, "status bar hidden by a theme or snippet");
+	bar.getBoundingClientRect = () => rect({ left: 800, right: 1000, top: 776, bottom: 800 });
+	place(300);
+	assert.ok(layer.el.querySelector(".irc-margin-spacer"));
+	bar.getBoundingClientRect = () => rect({});
+	place(300);
+	assert.equal(layer.el.querySelector(".irc-margin-spacer"), null, "the spacer goes away when the bar does");
+	assert.equal([...layer.cards.values()][0].style.top, "0px");
+	dom.window.close();
+});
+
 test("card width stays on the layer and leaves its parent's style alone", () => {
 	const dom = new JSDOM(""), parent = dom.window.document.body;
 	parent.win = dom.window;

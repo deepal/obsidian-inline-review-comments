@@ -117,3 +117,35 @@ export function applyMargin(scroller: HTMLElement, layout: MarginLayout | null):
 	if (layout) scroller.style.setProperty("--irc-reserve", `${layout.reserve}px`);
 	else scroller.style.removeProperty("--irc-reserve");
 }
+
+/** Extra room kept between the last card and the status bar. */
+export const STATUS_BAR_GAP = 8;
+
+export interface Box {
+	left: number;
+	right: number;
+	top: number;
+	bottom: number;
+}
+
+/**
+ * How far the bottom of the scroller is covered by Obsidian's status bar,
+ * which floats over the bottom-right corner of the pane. Zero when there is no
+ * bar, when a theme or snippet hides it (an empty box), or when it does not
+ * overlap the scroller; a gap is added only when there is an overlap.
+ */
+export function statusBarClearance(scroller: Box, bar: Box | null): number {
+	if (!bar || bar.right <= bar.left || bar.bottom <= bar.top) return 0;
+	if (bar.left >= scroller.right || bar.right <= scroller.left) return 0;
+	const covered = Math.min(scroller.bottom, bar.bottom) - Math.max(scroller.top, bar.top);
+	return covered > 0 ? scroller.bottom - Math.max(scroller.top, bar.top) + STATUS_BAR_GAP : 0;
+}
+
+/**
+ * Where the scrollable content must end, in layer coordinates, for the last
+ * card to scroll fully clear of the status bar: its bottom plus the clearance.
+ * `null` when nothing is needed (no cards or no status bar over the pane).
+ */
+export function bottomReach(lastCardBottom: number, clearance: number): number | null {
+	return Number.isFinite(lastCardBottom) && clearance > 0 ? lastCardBottom + clearance : null;
+}

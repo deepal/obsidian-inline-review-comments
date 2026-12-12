@@ -76,7 +76,7 @@ for (const kind of ["direct table", "nested table", "foreign-window table", "amb
    manager.collectBlocks = () => [{ el: block, lineStart: 0, lineEnd: 2 }];
    manager.draw({ wrapper: doc.body, scroller: doc.body, sourcePath: "Synthetic.md",
     text: "| Header |\n| --- |\n| Cell %% review %% |", tables: { update() {} },
-    layer: { setWidth() {}, setLeft() {}, render(value) { items = value; } } });
+    layer: { setWidth() {}, setMaxHeight() {}, setLeft() {}, render(value) { items = value; } } });
    assert.equal(items.length, 1);
    assert.equal(items[0].top, kind === "ambiguous tables" || kind === "missing row" ? 100 : 450);
   } finally { globalThis.HTMLTableElement = previous; main.window.close(); foreign.window.close(); }

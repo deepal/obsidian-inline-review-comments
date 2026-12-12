@@ -10,6 +10,7 @@ export function documentFixture() {
 	const frames = new Map(); let nextFrame = 0;
 	doc.flushFrames = () => { const pending = [...frames.values()]; frames.clear(); for (const callback of pending) callback(); };
 	doc.pendingFrames = () => frames.size;
+	doc.querySelector = (selector) => doc.body.querySelector(selector);
 	class Element extends EventTarget {
 		constructor(tag = "div", options = {}) {
 			super();

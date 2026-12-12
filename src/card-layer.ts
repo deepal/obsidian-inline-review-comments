@@ -1,5 +1,6 @@
 import { Component } from "obsidian";
 import { buildCard, CardCallbacks } from "./card";
+import { bottomReach, statusBarClearance } from "./margin-geometry";
 import { ParsedComment } from "./parser";
 
 export interface AnchorItem {
@@ -24,6 +25,7 @@ export class CardLayer {
 	private owners = new Map<string, Component>();
 	private layoutItems: Array<{ key: string; top: number }> = [];
 	private resizeObserver: ResizeObserver;
+	private spacer: HTMLElement | null = null;
 
 	constructor(private readonly parent: HTMLElement, widthPx: number) {
 		// The layer is an absolutely-positioned child of the scroll container so
@@ -41,6 +43,14 @@ export class CardLayer {
 
 	setWidth(widthPx: number): void {
 		this.el.style.setProperty("--irc-card-width", `${widthPx}px`);
+	}
+
+	/** Cards taller than `heightPx` scroll their messages; 0 (or unusable) means no limit. */
+	setMaxHeight(heightPx: number | undefined): void {
+		const limited = typeof heightPx === "number" && Number.isFinite(heightPx) && heightPx > 0;
+		this.el.classList.toggle("irc-cards-limited", limited);
+		if (limited) this.el.style.setProperty("--irc-card-max-height", `${heightPx}px`);
+		else this.el.style.removeProperty("--irc-card-max-height");
 	}
 
 	/** Left edge of the cards in the parent's padding-box coordinates. */
@@ -109,6 +119,27 @@ export class CardLayer {
 			card.style.top = `${top}px`;
 			prevBottom = top + card.offsetHeight;
 		}
+		this.updateBottomSpace(prevBottom);
+	}
+
+	/**
+	 * Obsidian's status bar floats over the bottom-right of the pane, where the
+	 * cards sit. The layer has no height of its own, so the scroller ends at the
+	 * note or at the last card, whichever is lower, and a card at the very end
+	 * would stay behind the bar. An invisible 1px spacer below the last card by
+	 * the bar's height stretches the scroll range just enough; it changes nothing
+	 * when the card ends well above the end of the note.
+	 */
+	private updateBottomSpace(lastCardBottom: number): void {
+		const bar = this.parent.ownerDocument.querySelector<HTMLElement>(".status-bar");
+		const reach = bottomReach(lastCardBottom, statusBarClearance(this.parent.getBoundingClientRect(), bar?.getBoundingClientRect() ?? null));
+		if (reach === null) {
+			this.spacer?.remove();
+			this.spacer = null;
+			return;
+		}
+		this.spacer ??= this.el.createDiv({ cls: "irc-margin-spacer" });
+		this.spacer.style.top = `${reach - 1}px`;
 	}
 
 	clear(): void {
@@ -117,6 +148,8 @@ export class CardLayer {
 		this.owners.clear();
 		for (const card of this.cards.values()) card.remove();
 		this.resizeObserver.disconnect();
+		this.spacer?.remove();
+		this.spacer = null;
 		this.cards.clear();
 	}
 
