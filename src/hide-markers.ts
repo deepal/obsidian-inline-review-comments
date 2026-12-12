@@ -3,6 +3,7 @@ import { EditorState, Extension, RangeSetBuilder, StateField } from "@codemirror
 import { Decoration, DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import { parseComments } from "./parser";
 import { createInlineAvatar } from "./inline-avatar";
+import { commentKey } from "./marker-link";
 import type { Gravatar } from "./gravatar";
 import type InlineReviewCommentPlugin from "./main";
 
@@ -13,16 +14,16 @@ import type InlineReviewCommentPlugin from "./main";
 class AvatarWidget extends WidgetType {
 	private static readonly bindings = new WeakMap<HTMLElement, () => void>();
 
-	constructor(private author: string | null, private gravatar: Gravatar) {
+	constructor(private author: string | null, private gravatar: Gravatar, private key: string) {
 		super();
 	}
 
 	eq(other: AvatarWidget): boolean {
-		return other.author === this.author;
+		return other.author === this.author && other.key === this.key;
 	}
 
 	toDOM(view: EditorView): HTMLElement {
-		const avatar = createInlineAvatar(view.dom.ownerDocument, this.author);
+		const avatar = createInlineAvatar(view.dom.ownerDocument, this.author, this.key);
 		if (this.gravatar) AvatarWidget.bindings.set(avatar, this.gravatar.bind(avatar, this.author));
 		return avatar;
 	}
@@ -66,14 +67,14 @@ export function createHideMarkersExtension(plugin: InlineReviewCommentPlugin): E
 				builder.add(
 					c.from,
 					c.to,
-					Decoration.replace({ widget: new AvatarWidget(c.author, plugin.gravatar) })
+					Decoration.replace({ widget: new AvatarWidget(c.author, plugin.gravatar, commentKey(c)) })
 				);
 			} else {
 				// Keep the text; prefix the comment with the author avatar.
 				builder.add(
 					c.from,
 					c.from,
-					Decoration.widget({ widget: new AvatarWidget(c.author, plugin.gravatar), side: -1 })
+					Decoration.widget({ widget: new AvatarWidget(c.author, plugin.gravatar, commentKey(c)), side: -1 })
 				);
 			}
 		}

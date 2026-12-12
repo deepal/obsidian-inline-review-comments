@@ -1,6 +1,7 @@
 import { Component } from "obsidian";
 import { buildCard, CardCallbacks } from "./card";
 import { ParsedComment } from "./parser";
+import { CARD_ACTIVE_CLASS, cardKeys, highlightMarkers, LinkedLayer, registerLayer, unregisterLayer } from "./marker-link";
 
 export interface AnchorItem {
 	/** One or more back-to-back comments rendered as a single threaded card. */
@@ -17,13 +18,15 @@ const STACK_GAP = 8;
  * cards inside it. Reconciles cards across updates (so scrolling doesn't
  * rebuild the DOM) and stacks them so they never overlap.
  */
-export class CardLayer {
+export class CardLayer implements LinkedLayer {
 	readonly el: HTMLElement;
 	private ownsPositioning = false;
 	private cards = new Map<string, HTMLElement>();
 	private owners = new Map<string, Component>();
 	private layoutItems: Array<{ key: string; top: number }> = [];
 	private resizeObserver: ResizeObserver;
+	/** Card under the pointer, whose thread has its markers highlighted. */
+	private hovered: HTMLElement | null = null;
 
 	constructor(private readonly parent: HTMLElement, widthPx: number) {
 		// The layer is an absolutely-positioned child of the scroll container so
@@ -37,6 +40,7 @@ export class CardLayer {
 		this.el = parent.createDiv({ cls: "irc-margin-layer" });
 		this.resizeObserver = new ResizeObserver(() => this.layout());
 		this.setWidth(widthPx);
+		registerLayer(parent, this);
 	}
 
 	setWidth(widthPx: number): void {
@@ -72,6 +76,7 @@ export class CardLayer {
 				const card = buildCard(item.thread, cb, owner);
 				this.el.appendChild(card);
 				this.resizeObserver.observe(card);
+				this.linkCard(card);
 				this.cards.set(key, card);
 			}
 		}
@@ -79,6 +84,7 @@ export class CardLayer {
 		// Drop cards that are no longer present.
 		for (const [key, card] of this.cards) {
 			if (!seen.has(key)) {
+				this.unlinkCard(card);
 				this.resizeObserver.unobserve(card);
 				card.remove();
 				this.owners.get(key)?.unload();
@@ -111,7 +117,51 @@ export class CardLayer {
 		}
 	}
 
+	/** Hovering a card highlights the markers of its thread in the note. */
+	private linkCard(card: HTMLElement): void {
+		card.addEventListener("mouseenter", () => {
+			this.hovered = card;
+			highlightMarkers(this.parent, cardKeys(card));
+		});
+		card.addEventListener("mouseleave", () => this.unlinkCard(card));
+	}
+
+	/** Drops the marker highlight of `card`, which the pointer left or which is being removed. */
+	private unlinkCard(card: HTMLElement): void {
+		if (this.hovered !== card) return;
+		this.hovered = null;
+		highlightMarkers(this.parent, []);
+	}
+
+	/** The card holding the comment `key`, if it is rendered. */
+	cardFor(key: string): HTMLElement | null {
+		for (const card of this.cards.values()) if (cardKeys(card).includes(key)) return card;
+		return null;
+	}
+
+	/** Gives the card holding `key` the highlight border (or clears it with `null`). */
+	highlightCard(key: string | null): void {
+		const target = key === null ? null : this.cardFor(key);
+		for (const card of this.cards.values()) card.classList.toggle(CARD_ACTIVE_CLASS, card === target);
+	}
+
+	/**
+	 * Reveals the thread of the comment `key`: scrolls its card into view and
+	 * focuses the reply box so the user can type at once. This is the single
+	 * entry point used by marker clicks; code that must first expand or unhide
+	 * a card (collapsed cards, hidden cards) belongs here, before the card is
+	 * looked up. Returns false when no card holds the comment.
+	 */
+	reveal(key: string, focus = true): boolean {
+		const card = this.cardFor(key);
+		if (!card) return false;
+		card.scrollIntoView({ block: "nearest", inline: "nearest" });
+		if (focus) (card.querySelector<HTMLTextAreaElement>(".irc-reply textarea") ?? card.querySelector<HTMLTextAreaElement>(".irc-initial textarea"))?.focus({ preventScroll: true });
+		return true;
+	}
+
 	clear(): void {
+		if (this.hovered) this.unlinkCard(this.hovered);
 		this.layoutItems = [];
 		for (const owner of this.owners.values()) owner.unload();
 		this.owners.clear();
@@ -121,6 +171,7 @@ export class CardLayer {
 	}
 
 	destroy(): void {
+		unregisterLayer(this.parent, this);
 		this.clear();
 		this.el.remove();
 		if (this.ownsPositioning) this.parent.classList.remove("irc-positioned-container");
