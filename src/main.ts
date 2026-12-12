@@ -77,6 +77,9 @@ export default class InlineReviewCommentPlugin extends Plugin {
 			createAutoCommentExtension(this),
 		]);
 		this.registerMarkdownPostProcessor(this.readingManager.handleBlock);
+		// Reading view hears only about the sections it re-renders; a change that
+		// lands in a section outside the scrolled area would otherwise go unseen.
+		this.registerEvent(this.app.vault.on("modify", (file) => this.readingManager.noteChanged(file.path)));
 		this.registerMarkdownPostProcessor(this.markerManager.handleBlock);
 
 		this.explorerBadges = new ExplorerBadges(this.app, `${this.manifest.id}:explorer-badges`,
