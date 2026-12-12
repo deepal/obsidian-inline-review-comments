@@ -1,9 +1,9 @@
 import { parseComments, type ParsedComment } from "./parser";
 import { tableRowIndex } from "./table-anchor";
+import type { Point } from "./commented-text-dom";
 
 export interface SourceRange { from: number; to: number }
 export interface MarkerTarget { container: HTMLElement; source: SourceRange; comment: ParsedComment }
-interface Point { node: Node; offset: number }
 interface VisibleText { text: string; before: Point[]; after: Point[] }
 const ignored = ".irc-inline-avatar, .irc-margin-layer, .cm-editor, .internal-embed, .markdown-embed, .collapse-indicator, .heading-collapse-indicator, .callout-icon, .callout-fold, .footnote-backref, sup.footnote-ref, .math, [aria-hidden='true'], input, button, script, style, pre";
 const blocks = "p, h1, h2, h3, h4, h5, h6, li, .callout-title-inner";
@@ -225,4 +225,31 @@ export function markerPoint(target: MarkerTarget, text: string): Point | null {
 		else return null;
 	}
 	return point;
+}
+
+/**
+ * The rendered passage a comment quotes: the visible text that ends where the
+ * comment's marker sits and equals the quote once Markdown syntax is projected
+ * away. Anchored by the marker, so a phrase repeated elsewhere in the block is
+ * never picked by mistake. Null when the DOM no longer matches the source or the
+ * text before the marker is not the quote (the highlight is then skipped).
+ */
+export function commentedTextRange(target: MarkerTarget, text: string): { start: Point; end: Point } | null {
+	const quote = target.comment.quote;
+	if (!quote || text.includes("\u0000")) return null;
+	const comments = parseComments(text);
+	const actual = comments.find((c) => c.from === target.comment.from && c.to === target.comment.to);
+	const doc = target.container.ownerDocument;
+	const source = project(withoutComments(text, target.source, comments, actual), doc);
+	const dom = visibleText(target.container);
+	if (!source.text || source.text !== dom.text) return null;
+	// The leading letter keeps a quote that starts with list or heading syntax
+	// from being read as the start of a line.
+	const projected = project(`x${quote}`, doc).text.slice(1);
+	if (!projected) return null;
+	let end = Math.min(source.anchor, dom.text.length);
+	while (end > 0 && dom.text[end - 1] === " ") end--;
+	const start = end - projected.length;
+	if (start < 0 || dom.text.slice(start, end) !== projected) return null;
+	return { start: dom.before[start], end: dom.after[end - 1] };
 }

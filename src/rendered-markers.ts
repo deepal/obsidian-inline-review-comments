@@ -2,7 +2,8 @@ import { MarkdownRenderChild, type MarkdownPostProcessorContext } from "obsidian
 import { ViewPlugin, type EditorView, type ViewUpdate } from "@codemirror/view";
 import { owningNoteView } from "./editor-host";
 import { createInlineAvatar } from "./inline-avatar";
-import { markerPoint, markerTargets } from "./marker-anchor";
+import { commentedTextRange, markerPoint, markerTargets } from "./marker-anchor";
+import { wrapCommentedText } from "./commented-text-dom";
 import type InlineReviewCommentPlugin from "./main";
 
 interface Source { text: string; lineStart: number; lineEnd: number }
@@ -220,6 +221,9 @@ export class RenderedMarkerManager {
 					unbind?.();
 					marker.remove();
 				});
+				// After the marker is placed, so the quoted text is read from the same DOM.
+				const quoted = this.plugin.settings.highlightCommentedText ? commentedTextRange(target, source.text) : null;
+				if (quoted) block.removeMarkers.push(wrapCommentedText(quoted.start, quoted.end));
 			}
 			block.root.classList.toggle("irc-rendered-comment-block", empty && block.removeMarkers.length > 0);
 		}

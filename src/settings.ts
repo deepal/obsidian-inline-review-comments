@@ -117,6 +117,17 @@ export class InlineReviewSettingTab extends PluginSettingTab {
 				},
 			},
 			{
+				name: "Highlight commented text",
+				desc: "Highlight the passage each comment is about, in the editor and in Reading view, until the thread is resolved. The note itself is never changed.",
+				render: (setting) => {
+					setting.addToggle((t) => t.setValue(this.plugin.settings.highlightCommentedText).onChange(async (value) => {
+						this.plugin.settings.highlightCommentedText = value;
+						await this.plugin.saveSettings();
+						this.plugin.refreshAll();
+					}));
+				},
+			},
+			{
 				name: "Card width",
 				desc: "Width of each review card, in pixels.",
 				render: (setting) => {

@@ -225,6 +225,7 @@ Open **Settings → Inline Review Comments** to configure:
 | Use “Toggle comment” shortcut (Cmd/Ctrl+/) | On | Makes the built-in Toggle comment command insert a review comment. Turn off to restore its normal behavior. |
 | Auto-insert author when typing %% | On | Creates a comment when you type `%%`, with your name if configured, and focuses its card's text box. |
 | Hide comment markers in Live Preview | On | Collapses the whole comment to an inline indicator until the cursor enters it. Source mode keeps the text visible. |
+| Highlight commented text | Off | Highlights the passage each comment quotes, in the editor (Live Preview and Source) and in Reading view, using the theme's highlight color. It only changes the display, never the note, and it goes away when the thread is resolved or deleted. A comment whose quoted text no longer sits right before it is not highlighted. |
 | Card width | 240 px | Sets the card width from 180 to 360 px, in steps of 10 px. |
 | Gravatar email | Blank | Select **Apply** to use Gravatar on markers and cards whose author matches your name. |
 
@@ -373,6 +374,7 @@ the package is private and the release configuration does not publish to npm.
 | `src/reading-view.ts` | Renders cards and handles actions in Reading view. |
 | `src/comment-edit.ts` | Locates comments for deletion, replies, and thread resolution. |
 | `src/hide-markers.ts` | Adds inline indicators and collapses comments in Live Preview. |
+| `src/highlight-commented-text.ts` | Paints the quoted passage of each comment in the editor, without changing the note. |
 | `src/auto-comment.ts` | Expands typed comment markers into a template. |
 | `src/render.ts` | Renders comment Markdown and handles links. |
 | `src/settings.ts` | Defines settings, defaults, and the settings tab. |
