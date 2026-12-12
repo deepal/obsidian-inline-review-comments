@@ -299,3 +299,19 @@ test("manager unload cancels pending editor frames even before the host destroys
  const view={dom,contentDOM:dom.firstChild,state:EditorState.create({extensions:[editorInfoField.init(()=>info)]})};info.editor.cm=view;
  const extension=f.manager.editorExtension().create(view);assert.ok(f.frames.size);f.manager.destroy();assert.equal(f.frames.size,0);extension.destroy();await f.flush();f.close();
 });
+
+test("rendered markers and editor widgets carry the key their card uses, so hover and click can pair them",async()=>{
+ const text="Word %% ::Ana:: Has id <!-- aio-comment:abc --> %% and %% ::Bo:: No id %% end";
+ const f=fixture(text,"<p>Word  and  end</p>");await f.flush();
+ const keys=f.markers().map(m=>[m.dataset.ircRenderedMarker,m.dataset.ircMarkerKey]);
+ assert.equal(keys.length,2);assert.equal(keys[0][1],"abc");assert.equal(keys[1][1],keys[1][0]);assert.match(keys[1][1],/^\d+:\d+$/);
+ const field=createHideMarkersExtension(f.plugin),state=EditorState.create({doc:text,extensions:[editorLivePreviewField,field]}),widgets=[];
+ state.field(field).between(0,text.length,(from,to,value)=>widgets.push(value.spec.widget));
+ const doms=widgets.map(widget=>widget.toDOM({dom:f.root}));
+ assert.deepEqual(doms.map(dom=>dom.dataset.ircMarkerKey),["abc",keys[1][1]]);
+ // Equal widgets reuse their DOM, so the key must take part in the comparison.
+ const twin="%% ::Ana:: one %% and %% ::Ana:: two %%",twinState=EditorState.create({doc:twin,extensions:[editorLivePreviewField,field]}),pair=[];
+ twinState.field(field).between(0,twin.length,(from,to,value)=>pair.push(value.spec.widget));
+ assert.equal(pair.length,2);assert.equal(pair[0].author,pair[1].author);assert.equal(pair[0].eq(pair[1]),false);assert.equal(pair[0].eq(pair[0]),true);
+ f.close();
+});

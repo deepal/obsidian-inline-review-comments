@@ -192,6 +192,11 @@ inside inline code and fenced code blocks.
   source when the cursor enters it; Source mode keeps the text visible.
   In rendered content, markers appear at the comment’s position when it can
   be mapped reliably, otherwise at the end of its containing block or cell.
+- **Marker and card link:** hover a card to highlight the markers of its thread
+  in the note, and hover a marker to highlight its card. Click a marker to
+  scroll its card into view and focus the reply box, in Source mode, Live
+  Preview, and Reading view. **Alt**/**Option**+click leaves the click to the
+  editor, which moves the cursor there and reveals the raw comment in Live Preview.
 - **Reply:** type in the card's **Reply…** box and press **Cmd+Enter** /
   **Ctrl+Enter**, or click the send button. **Enter** and **Shift+Enter** add newlines.
   **Escape** returns focus to the note while keeping your draft. Replies are
@@ -373,6 +378,7 @@ the package is private and the release configuration does not publish to npm.
 | `src/reading-view.ts` | Renders cards and handles actions in Reading view. |
 | `src/comment-edit.ts` | Locates comments for deletion, replies, and thread resolution. |
 | `src/hide-markers.ts` | Adds inline indicators and collapses comments in Live Preview. |
+| `src/marker-link.ts` | Pairs each inline marker with its card for hover highlight and click-to-reply. |
 | `src/auto-comment.ts` | Expands typed comment markers into a template. |
 | `src/render.ts` | Renders comment Markdown and handles links. |
 | `src/settings.ts` | Defines settings, defaults, and the settings tab. |

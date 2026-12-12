@@ -29,6 +29,7 @@
 	color: var(--text-on-accent);
 	cursor: pointer;
 	user-select: none;
+	transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 
 /* Initials sized independently so they don't shrink the circle. Use the UI font
@@ -49,6 +50,14 @@
 	box-shadow: 0 0 0 2px hsla(var(--interactive-accent-hsl), 0.3);
 }
 
+/* Linked to its card: set while the pointer is over the card of this thread.
+   Larger, with a ring in the theme accent colour; gone when the pointer leaves. */
+.irc-inline-avatar.irc-marker-active {
+	transform: scale(1.35);
+	z-index: 1;
+	box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 4px var(--interactive-accent);
+}
+
 /* Anonymous comments: a smaller solid dot instead of initials. */
 .irc-inline-avatar-anon {
 	width: 0.45em;
@@ -57,11 +66,8 @@
 }
 
 
-/* Rendered markers are passive indicators. Empty comment sections still need
-   a line box, including notes made up entirely of comments. */
-.irc-inline-avatar[data-irc-rendered-marker] {
-	cursor: default;
-}
+/* Empty comment sections still need a line box, including notes made up
+   entirely of comments. */
 .irc-rendered-comment-block {
 	min-height: 1em;
 }
@@ -127,9 +133,15 @@
 	transition: box-shadow 0.12s ease, border-color 0.12s ease;
 }
 
-.irc-card:hover {
+.irc-card:hover,
+.irc-card.irc-card-active {
 	box-shadow: var(--shadow-l, 0 4px 16px rgba(0, 0, 0, 0.25));
 	border-color: var(--interactive-accent);
+}
+
+/* The pointer is over this thread's marker in the note. */
+.irc-card.irc-card-active {
+	box-shadow: 0 0 0 2px hsla(var(--interactive-accent-hsl), 0.35), var(--shadow-l, 0 4px 16px rgba(0, 0, 0, 0.25));
 }
 
 .irc-rendered-body[hidden],

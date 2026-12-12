@@ -2,6 +2,7 @@ import { MarkdownRenderChild, type MarkdownPostProcessorContext } from "obsidian
 import { ViewPlugin, type EditorView, type ViewUpdate } from "@codemirror/view";
 import { owningNoteView } from "./editor-host";
 import { createInlineAvatar } from "./inline-avatar";
+import { commentKey } from "./marker-link";
 import { markerPoint, markerTargets } from "./marker-anchor";
 import type InlineReviewCommentPlugin from "./main";
 
@@ -204,8 +205,9 @@ export class RenderedMarkerManager {
 		if (this.plugin.settings.enabled && source) {
 			const empty = !block.root.textContent?.trim();
 			for (const target of markerTargets(block.root, source.text, source.lineStart, source.lineEnd)) {
-				const marker = createInlineAvatar(block.root.ownerDocument, target.comment.author);
-				marker.dataset.ircRenderedMarker = target.comment.id ?? `${target.comment.from}:${target.comment.to}`;
+				const key = commentKey(target.comment);
+				const marker = createInlineAvatar(block.root.ownerDocument, target.comment.author, key);
+				marker.dataset.ircRenderedMarker = key;
 				const point = markerPoint(target, source.text);
 				if (point) {
 					if (point.node.nodeType === 3 && point.offset === 0) point.node.parentNode?.insertBefore(marker, point.node);
