@@ -68,7 +68,7 @@ function device({ data = {}, git = async () => { throw new Error("no repository"
 		data, saved: [], bodyClasses,
 		loadLocalStorage: (key) => local.has(key) ? JSON.parse(local.get(key)) : null,
 		saveLocalStorage: (key, value) => value ? local.set(key, JSON.stringify(value)) : local.delete(key),
-		vault: { adapter: { read: git } },
+		vault: { adapter: { read: git }, on: () => ({}) },
 		workspace: { on: () => ({}), trigger() {}, onLayoutReady: (fn) => fn(), iterateAllLeaves() {} },
 	};
 }
@@ -240,4 +240,40 @@ test("external data.json changes are adopted, refresh the views and leave the au
 	assert.equal(app.saved.at(-1).cardWidth, 300, "the next save keeps the received values");
 	assert.equal(app.saved.at(-1).enabled, false);
 	assert.equal("username" in app.saved.at(-1), false);
+});
+
+const note = "%% ::Alice:: First <!-- aio-comment:one --> %%\n\n%% ::Bob:: Second <!-- aio-comment:two --> %%\n\n%% ::Carol::  <!-- aio-comment:new --> %%";
+
+function openNote(app, path = "Note.md") {
+	const view = { file: { path }, getViewData: () => note };
+	app.workspace.getActiveViewOfType = () => view;
+	return view;
+}
+
+test("the collapse commands act on the open note and save by thread", async () => {
+	const app = device(), plugin = await load(app), collapse = plugin.commands["collapse-all-cards"], expand = plugin.commands["expand-all-cards"];
+	assert.equal(collapse.name, "Collapse all comment cards"); assert.equal(expand.name, "Expand all comment cards");
+	app.workspace.getActiveViewOfType = () => null;
+	assert.equal(collapse.checkCallback(true), false, "no note, no command");
+	openNote(app);
+	assert.equal(collapse.checkCallback(true), true);
+	assert.deepEqual(app.saved, [], "checking only asks whether the command applies");
+	plugin.drafts.start("Note.md", "new");
+	collapse.checkCallback(false);
+	assert.deepEqual(app.saved.at(-1).collapsedThreads, { "Note.md": ["one", "two"] }, "a new comment being typed stays open");
+
+	app.data = app.saved.at(-1);
+	const reloaded = await load(app);
+	assert.deepEqual(reloaded.settings.collapsedThreads, { "Note.md": ["one", "two"] }, "the state survives a plugin reload");
+	reloaded.commands["expand-all-cards"].checkCallback(false);
+	assert.deepEqual(app.saved.at(-1).collapsedThreads, {});
+});
+
+test("a note's collapsed cards follow its rename and go away with its deletion", async () => {
+	const handlers = {}, app = device({ data: { collapsedThreads: { "Old.md": ["one"], "Gone.md": ["two"] } } });
+	app.vault.on = (name, fn) => { handlers[name] = fn; return {}; };
+	const plugin = await load(app);
+	handlers.rename({ path: "New.md" }, "Old.md"); handlers.delete({ path: "Gone.md" });
+	assert.deepEqual(plugin.settings.collapsedThreads, { "New.md": ["one"] });
+	assert.deepEqual(app.saved.at(-1).collapsedThreads, { "New.md": ["one"] });
 });

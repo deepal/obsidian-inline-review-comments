@@ -200,6 +200,18 @@ inside inline code and fenced code blocks.
 - **Delete:** click **×** to remove one comment from the note.
 - **Resolve:** click the **checkmark** to remove every comment in that thread
   from the note. Resolving deletes the thread; there is no resolved-comment archive.
+- **Collapse:** click the card's header (the avatar, the author's name or the
+  empty space beside them) to fold the card into one line (avatar, the first words
+  of the comment or of its quote, and the reply count), so the cards below move up
+  closer to their text. The chevron in the header only shows the state; the header
+  is also a keyboard control (Tab to it, then Enter or Space), and dragging to
+  select text in it does not fold the card. Click the line to open the card
+  again. A card with an unsent draft can be collapsed; the draft is kept
+  and the line shows a pencil. A new reply, or a new comment you are about to
+  type in, opens its card. Run **Collapse all comment cards** or **Expand all
+  comment cards** from the command palette for the active note, in any view mode.
+  Which threads are collapsed is saved per thread in the plugin's `data.json`, so
+  it survives reloading Obsidian; the note's Markdown is never changed.
 
 Adjacent comments form one thread when separated only by whitespace and at most
 one line break. A blank line or other text between comments starts a new thread.
@@ -236,6 +248,9 @@ area feels cramped, widen the note pane or reduce **Card width**.
 Comments, author names, quoted passages, and replies are stored directly in the
 note's Markdown. Anyone with access to that file can read them. Author names are
 plain text labels and do not require an account.
+
+Collapsed cards are remembered in the plugin's `data.json` as an opaque thread key
+per note path. No comment text is saved there.
 
 Your own name is kept in Obsidian's local storage for that vault on that device,
 not in `data.json`, so it is not shared through git or Sync. To suggest a name
@@ -369,6 +384,7 @@ the package is private and the release configuration does not publish to npm.
 | `src/parser.ts` | Parses comments, authors, and quoted excerpts; groups threads and skips code. |
 | `src/card.ts` | Builds thread cards with reply, delete, and resolve controls. |
 | `src/card-layer.ts` | Positions and stacks cards in the margin. |
+| `src/collapse-state.ts` | Keeps which threads are collapsed to one line, per note and thread, in the plugin data. |
 | `src/editor-extension.ts` | Renders cards and handles actions in Source mode and Live Preview. |
 | `src/reading-view.ts` | Renders cards and handles actions in Reading view. |
 | `src/comment-edit.ts` | Locates comments for deletion, replies, and thread resolution. |

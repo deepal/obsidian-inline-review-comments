@@ -1,8 +1,9 @@
 import { App, Component, setIcon } from "obsidian";
 import { ParsedComment } from "./parser";
 import { buildComposer } from "./composer";
-import type { DraftStore } from "./drafts";
+import type { ComposerDraft, DraftStore } from "./drafts";
 import type { Gravatar } from "./gravatar";
+import { collapsedSummary } from "./collapse-state";
 
 export interface CardCallbacks {
 	app: App;
@@ -22,6 +23,25 @@ export interface CardCallbacks {
 	onResolve: (thread: ParsedComment[]) => void;
 	/** Renders `markdown` into `el` (e.g. via Obsidian's MarkdownRenderer). */
 	renderBody: (el: HTMLElement, markdown: string, owner?: Component) => void;
+	/** Whether the thread's card is shown as a single line. */
+	isCollapsed?: (thread: ParsedComment[]) => boolean;
+	/** Invoked when the user collapses or expands the card; without it the card has no collapse control. */
+	onToggleCollapse?: (thread: ParsedComment[], collapsed: boolean) => void;
+}
+
+/** Shows the card as one line or in full, keeping the controls' state in step. Safe to call on every render. */
+export function applyCollapsed(card: HTMLElement, collapsed: boolean): void {
+	card.classList.toggle("irc-collapsed", collapsed);
+	card.querySelector(".irc-header-toggle")?.setAttribute("aria-expanded", String(!collapsed));
+	card.querySelector(".irc-collapsed-row")?.setAttribute("aria-expanded", String(!collapsed));
+}
+
+/** Initials avatar (with Gravatar when configured) shared by the header and the collapsed line. */
+function appendAvatar(parent: HTMLElement, name: string, cb: CardCallbacks, owner: Component): void {
+	const avatar = parent.createSpan({ cls: "irc-avatar" });
+	avatar.createSpan({ text: initials(name) });
+	avatar.style.backgroundColor = colorForName(name);
+	if (cb.gravatar) owner.register(cb.gravatar.bind(avatar, name));
 }
 
 /**
@@ -34,26 +54,29 @@ export function buildCard(thread: ParsedComment[], cb: CardCallbacks, owner: Com
 	const card = createDiv({ cls: "irc-card" });
 	if (thread.length > 1) card.addClass("irc-thread");
 	let initialBox: HTMLElement | undefined;
+	const drafts: ComposerDraft[] = [];
+	const collapsedRow = cb.onToggleCollapse ? buildCollapsedRow(card, thread, cb, owner) : undefined;
 
 	thread.forEach((comment, i) => {
 		const message = card.createDiv({ cls: "irc-message" });
 		if (comment.id) message.dataset.ircCommentId = comment.id;
 		const draft = cb.drafts.initial(cb.sourcePath, comment);
 		const editDraft = draft ? undefined : cb.drafts.edit(cb.sourcePath, comment);
+		if (draft) drafts.push(draft);
+		if (editDraft) drafts.push(editDraft);
 
 		const header = message.createDiv({ cls: "irc-card-header" });
 		const author = header.createDiv({ cls: "irc-author" });
 		if (comment.author) {
-			const avatar = author.createSpan({ cls: "irc-avatar" });
-			avatar.createSpan({ text: initials(comment.author) });
-			avatar.style.backgroundColor = colorForName(comment.author);
-			if (cb.gravatar) owner.register(cb.gravatar.bind(avatar, comment.author));
+			appendAvatar(author, comment.author, cb, owner);
 			author.createSpan({ cls: "irc-author-name", text: comment.author });
 		} else {
 			author.createSpan({ cls: "irc-author-name irc-author-anon", text: "Comment" });
 		}
 
-		// Resolve (whole thread) lives in the first message's header — no extra row.
+		// The first message's header (avatar, name and the empty space up to the buttons) collapses the card;
+		// the buttons are siblings of it, so they never collapse it. Replies' authors stay plain text.
+		if (i === 0 && collapsedRow) bindHeaderToggle(author, card, thread, cb, owner, collapsedRow);
 		if (i === 0) {
 			const resolve = header.createEl("button", {
 				cls: "irc-resolve",
@@ -126,9 +149,98 @@ export function buildCard(thread: ParsedComment[], cb: CardCallbacks, owner: Com
 		if (comment.id) cb.bindMessageStatus?.(message, comment, owner);
 	});
 
-	const composer = initialBox ?? buildComposer(card, cb.app, owner, cb.drafts.reply(cb.sourcePath, thread[0]), false, (text) => cb.onReply(thread, text), cb.onEscape);
+	let composer = initialBox;
+	if (!composer) {
+		const replyDraft = cb.drafts.reply(cb.sourcePath, thread[0]);
+		drafts.push(replyDraft);
+		composer = buildComposer(card, cb.app, owner, replyDraft, false, (text) => cb.onReply(thread, text), cb.onEscape);
+	}
 	cb.bindStatus?.(card, thread, owner, composer);
+	if (collapsedRow) {
+		// An unsent draft stays in its (hidden) composer and in the draft store; the line only shows it exists.
+		const mark = collapsedRow.querySelector(".irc-collapsed-draft");
+		const paint = () => mark?.classList.toggle("is-visible", drafts.some((d) => d.text.trim() !== ""));
+		for (const d of drafts) owner.register(d.subscribe(paint));
+		paint();
+		applyCollapsed(card, cb.isCollapsed?.(thread) ?? false);
+	}
 	return card;
+}
+
+/** True when the user has text selected inside `el`: a drag to select text there must not toggle the card. */
+function hasSelectionIn(el: HTMLElement): boolean {
+	const selection = el.ownerDocument.getSelection?.();
+	if (!selection || selection.isCollapsed || selection.toString() === "") return false;
+	return (!!selection.anchorNode && el.contains(selection.anchorNode)) || (!!selection.focusNode && el.contains(selection.focusNode));
+}
+
+/**
+ * Makes the card header collapse the card (WAI-ARIA APG accordion header: focusable, role="button",
+ * aria-expanded, Enter and Space toggle). The chevron is only an indicator inside the header.
+ */
+function bindHeaderToggle(target: HTMLElement, card: HTMLElement, thread: ParsedComment[], cb: CardCallbacks, owner: Component, collapsedRow: HTMLElement): void {
+	target.addClass("irc-header-toggle");
+	target.setAttribute("role", "button");
+	target.setAttribute("tabindex", "0");
+	target.setAttribute("aria-expanded", "true");
+	target.setAttribute("aria-label", "Collapse thread");
+	target.setAttribute("title", "Collapse thread");
+	setIcon(target.createSpan({ cls: "irc-header-chevron", attr: { "aria-hidden": "true" } }), "chevron-down");
+	const collapse = () => {
+		const focused = card.ownerDocument.activeElement === target;
+		setCollapsedOf(card, thread, cb, true);
+		if (focused) collapsedRow.focus({ preventScroll: true });
+	};
+	owner.registerDomEvent(target, "click", (event: MouseEvent) => {
+		event.stopPropagation();
+		if (hasSelectionIn(target)) return;
+		collapse();
+	});
+	owner.registerDomEvent(target, "keydown", (event: KeyboardEvent) => {
+		if (event.target !== target || (event.key !== "Enter" && event.key !== " ")) return;
+		event.preventDefault();
+		if (!event.repeat) collapse();
+	});
+}
+
+/** The single line a collapsed card shows: avatar, first words, unsent-draft mark, reply count, chevron. Clicking it expands. */
+function buildCollapsedRow(card: HTMLElement, thread: ParsedComment[], cb: CardCallbacks, owner: Component): HTMLElement {
+	const root = thread[0];
+	const row = card.createDiv({
+		cls: "irc-collapsed-row",
+		attr: { role: "button", tabindex: "0", "aria-label": "Expand thread", title: "Expand thread" },
+	});
+	if (root.author) appendAvatar(row, root.author, cb, owner);
+	else setIcon(row.createSpan({ cls: "irc-collapsed-anon" }), "message-square");
+	const text = row.createSpan({ cls: "irc-collapsed-text" });
+	text.setText(collapsedSummary(root));
+	if (!root.body.trim() && root.quote) text.addClass("irc-collapsed-quote");
+	const draft = row.createSpan({ cls: "irc-collapsed-draft", attr: { "aria-label": "Unsent draft", title: "Unsent draft" } });
+	setIcon(draft, "pencil");
+	if (thread.length > 1) {
+		const replies = thread.length - 1;
+		const count = row.createSpan({ cls: "irc-collapsed-replies", attr: { "aria-label": replies === 1 ? "1 reply" : `${replies} replies`, title: replies === 1 ? "1 reply" : `${replies} replies` } });
+		setIcon(count.createSpan(), "message-circle");
+		count.createSpan().setText(String(replies));
+	}
+	setIcon(row.createSpan({ cls: "irc-collapsed-chevron" }), "chevron-down");
+	const expand = () => {
+		const focused = card.ownerDocument.activeElement === row;
+		setCollapsedOf(card, thread, cb, false);
+		if (focused) card.querySelector<HTMLElement>(".irc-header-toggle")?.focus({ preventScroll: true });
+	};
+	owner.registerDomEvent(row, "click", expand);
+	owner.registerDomEvent(row, "keydown", (event: KeyboardEvent) => {
+		if (event.key !== "Enter" && event.key !== " ") return;
+		event.preventDefault();
+		expand();
+	});
+	return row;
+}
+
+function setCollapsedOf(card: HTMLElement, thread: ParsedComment[], cb: CardCallbacks, collapsed: boolean): void {
+	applyCollapsed(card, collapsed);
+	cb.onToggleCollapse?.(thread, collapsed);
 }
 
 export function initials(name: string): string {

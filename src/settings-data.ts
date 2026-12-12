@@ -1,3 +1,5 @@
+import { normalizeCollapsed, type CollapsedThreads } from "./collapse-state.ts";
+
 export interface InlineReviewSettings {
 	enabled: boolean;
 	showExplorerBadges: boolean;
@@ -5,6 +7,8 @@ export interface InlineReviewSettings {
 	hideCommentMarkers: boolean;
 	autoInsertOnType: boolean;
 	overrideToggleComment: boolean;
+	/** Threads shown as one line, per note path. Not a user-facing setting: written by the cards. */
+	collapsedThreads: CollapsedThreads;
 }
 
 export const DEFAULT_SETTINGS: InlineReviewSettings = {
@@ -14,6 +18,7 @@ export const DEFAULT_SETTINGS: InlineReviewSettings = {
 	hideCommentMarkers: true,
 	autoInsertOnType: true,
 	overrideToggleComment: true,
+	collapsedThreads: {},
 };
 
 /** Only recognized, well-typed values may override defaults. */
@@ -28,6 +33,7 @@ export function normalizeSettings(raw: unknown): InlineReviewSettings {
 		hideCommentMarkers: typeof data.hideCommentMarkers === "boolean" ? data.hideCommentMarkers : DEFAULT_SETTINGS.hideCommentMarkers,
 		autoInsertOnType: typeof data.autoInsertOnType === "boolean" ? data.autoInsertOnType : DEFAULT_SETTINGS.autoInsertOnType,
 		overrideToggleComment: typeof data.overrideToggleComment === "boolean" ? data.overrideToggleComment : DEFAULT_SETTINGS.overrideToggleComment,
+		collapsedThreads: normalizeCollapsed(data.collapsedThreads),
 	};
 }
 

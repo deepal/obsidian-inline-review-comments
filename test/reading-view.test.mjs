@@ -72,7 +72,7 @@ for (const kind of ["direct table", "nested table", "foreign-window table", "amb
    doc.body.win = win;
    if (kind === "foreign-window table") assert.equal(table instanceof globalThis.HTMLTableElement, false);
    let items;
-   const manager = new ReadingViewManager({ settings: { enabled: true, cardWidth: 240 }, drafts: { observe() {} } });
+   const manager = new ReadingViewManager({ settings: { enabled: true, cardWidth: 240 }, drafts: { observe() {} }, collapse: { observe() {}, isCollapsed: () => false, set() {} } });
    manager.collectBlocks = () => [{ el: block, lineStart: 0, lineEnd: 2 }];
    manager.draw({ wrapper: doc.body, scroller: doc.body, sourcePath: "Synthetic.md",
     text: "| Header |\n| --- |\n| Cell %% review %% |", tables: { update() {} },
