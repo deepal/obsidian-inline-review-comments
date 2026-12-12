@@ -68,7 +68,7 @@ function device({ data = {}, git = async () => { throw new Error("no repository"
 		data, saved: [], bodyClasses,
 		loadLocalStorage: (key) => local.has(key) ? JSON.parse(local.get(key)) : null,
 		saveLocalStorage: (key, value) => value ? local.set(key, JSON.stringify(value)) : local.delete(key),
-		vault: { adapter: { read: git } },
+		vault: { adapter: { read: git }, on: () => ({}) },
 		workspace: { on: () => ({}), trigger() {}, onLayoutReady: (fn) => fn(), iterateAllLeaves() {} },
 	};
 }

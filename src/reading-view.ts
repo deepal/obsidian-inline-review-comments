@@ -13,6 +13,7 @@ import {
 import { CardLayer, AnchorItem } from "./card-layer";
 import { tableRowForLine, TableResizeObserver } from "./table-anchor";
 import { applyMargin, computeMarginLayout, measureMargin } from "./margin-geometry";
+import { liveNoteText } from "./reading-text";
 import type InlineReviewCommentPlugin from "./main";
 
 interface ReadingLayerState {
@@ -134,6 +135,8 @@ export class ReadingViewManager {
 			return;
 		}
 
+		// The text of the last section rendered can be older than the note.
+		state.text = liveNoteText(this.plugin.app?.workspace, state.wrapper, state.sourcePath) ?? state.text;
 		const comments = parseComments(state.text);
 		this.plugin.drafts.observe(state.sourcePath, state.text);
 		// Measure before toggling the gutter class, which changes the column.
@@ -291,6 +294,11 @@ export class ReadingViewManager {
 			if (!range) return data;
 			return data.slice(0, range.from) + data.slice(range.to);
 		});
+	}
+
+	/** Redraws the reading views of a note whose file changed, even if no rendered section did. */
+	noteChanged(path: string): void {
+		for (const state of this.states.values()) if (state.sourcePath === path) this.schedule(state);
 	}
 
 	/** Forces a redraw of all live reading views (e.g. after a settings change). */
