@@ -1,6 +1,7 @@
 import { MarkdownPostProcessorContext, MarkdownRenderChild, Notice, TFile } from "obsidian";
 import { renderCommentBody } from "./render";
 import { encodeComment } from "./comment-context";
+import { threadKey } from "./collapse-state";
 import { groupComments, parseComments, ParsedComment } from "./parser";
 import {
 	findRemovalRange,
@@ -158,8 +159,10 @@ export class ReadingViewManager {
 		const scrollerTop = state.scroller.getBoundingClientRect().top;
 		const scrollOffset = state.scroller.scrollTop;
 
+		const threads = groupComments(comments, state.text);
+		this.plugin.collapse.observe(state.sourcePath, threads);
 		const items: AnchorItem[] = [];
-		for (const thread of groupComments(comments, state.text)) {
+		for (const thread of threads) {
 			const block = this.blockForLine(blocks, thread[0].lineStart);
 			if (!block) continue;
 			const tables = block.el.instanceOf(HTMLTableElement) ? [block.el] : Array.from(block.el.querySelectorAll<HTMLTableElement>("table"));
@@ -194,6 +197,8 @@ export class ReadingViewManager {
 			onResolve: (thread) => {
 				void this.resolveThread(state, thread).catch(() => new Notice("Could not save the comment change."));
 			},
+			isCollapsed: (thread) => this.plugin.collapse.isCollapsed(state.sourcePath, thread),
+			onToggleCollapse: (thread, collapsed) => this.plugin.collapse.set(state.sourcePath, [threadKey(thread)], collapsed),
 			renderBody: (el, md, owner = this.plugin) => this.plugin.mentions.bindBody(owner, (tag) => {
 				el.empty();
 				renderCommentBody(this.plugin.app, owner, el, md, state.sourcePath, tag);

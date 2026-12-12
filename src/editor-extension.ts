@@ -16,6 +16,7 @@ import { CardLayer, AnchorItem } from "./card-layer";
 import { activeEditorView, owningNoteView } from "./editor-host";
 import { tableRowForLine, TableResizeObserver } from "./table-anchor";
 import { encodeComment } from "./comment-context";
+import { threadKey } from "./collapse-state";
 import { applyMargin, computeMarginLayout, measureMargin } from "./margin-geometry";
 import type InlineReviewCommentPlugin from "./main";
 
@@ -199,8 +200,16 @@ export function createEditorExtension(plugin: InlineReviewCommentPlugin): Extens
 					} catch { return []; } // A widget may have been replaced during layout.
 				});
 
+				const threads = groupComments(comments, text);
+				const notePath = this.path();
+				plugin.collapse.observe(notePath, threads, true);
+				// A new comment whose composer is about to be focused must be on show.
+				const focusId = this.pendingFocus?.id;
+				const focusThread = focusId ? threads.find((thread) => thread.some((c) => c.id === focusId)) : undefined;
+				if (focusThread) plugin.collapse.apply(notePath, [threadKey(focusThread)], false);
+
 				const items: AnchorItem[] = [];
-				for (const thread of groupComments(comments, text)) {
+				for (const thread of threads) {
 					const comment = thread[0];
 					const range = tableRanges.find((table) => comment.lineStart >= table.from && comment.lineStart <= table.to);
 					const row = range && tableRowForLine(range.table, lines, range.from, range.to, comment.lineStart);
@@ -231,6 +240,8 @@ export function createEditorExtension(plugin: InlineReviewCommentPlugin): Extens
 						return change ? this.commit(view, change, false) : false;
 					},
 					onResolve: (thread) => this.resolveThread(view, thread),
+					isCollapsed: (thread) => plugin.collapse.isCollapsed(notePath, thread),
+					onToggleCollapse: (thread, collapsed) => plugin.collapse.set(notePath, [threadKey(thread)], collapsed),
 					renderBody: (el, md, owner = plugin) => plugin.mentions.bindBody(owner, (tag) => {
 						el.empty();
 						renderCommentBody(plugin.app, owner, el, md, sourcePath, tag);

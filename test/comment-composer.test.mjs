@@ -9,7 +9,7 @@ const bundle = await build({ stdin: { contents: `
  export * from './src/composer.ts'; export * from './src/card.ts'; export * from './src/card-layer.ts';
  export * from './src/auto-comment.ts'; export * from './src/editor-extension.ts'; export * from './src/reading-view.ts';
  export * from './src/parser.ts'; export { Component, Scope, Notice, MarkdownView, TFile, editorInfoField } from 'obsidian';
- export * from './src/editor-host.ts'; export * from './src/table-anchor.ts';
+ export * from './src/editor-host.ts'; export * from './src/table-anchor.ts'; export * from './src/collapse-state.ts';
  export { EditorState, MapMode } from '@codemirror/state'; export { EditorView } from '@codemirror/view';
 `, resolveDir: process.cwd() }, bundle: true, platform: "node", format: "esm", write: false,
 	plugins: [{ name: "host", setup(builder) {
@@ -29,7 +29,8 @@ const bundle = await build({ stdin: { contents: `
 });
 const api = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`);
 const { DraftStore, ComposerDraft, commentMarkdown, initialCommentChange, parseComments, Component, Notice, buildComposer, buildCard, CardLayer, EditorState, EditorView, editorInfoField, insertDraft, createAutoCommentExtension, createEditorExtension, MarkdownView, MapMode, ReadingViewManager, TFile } = api;
-const { editCommentChange } = api;
+const { editCommentChange, CollapseState } = api;
+const collapseStub = () => { const data = {}; return new CollapseState({ collapsed: () => data, save: async () => {}, redraw() {} }); };
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 const apply = (text, change) => text.slice(0, change.from) + change.insert + text.slice(change.to);
 
@@ -334,7 +335,7 @@ test("detaching a Reading view releases its cards without waiting for another dr
 test("source write failure rolls back its insertion while keeping concurrent prose edits", async () => {
 	const doc = documentFixture(), drafts = new DraftStore(); let reject;
 	const info = Object.assign(new MarkdownView(), { file: { path: "Note.md" }, save: () => new Promise((_r, fail) => { reject = fail; }) });
-	const plugin = { drafts, settings: { cardWidth: 240 }, editorRenderers: new Set(), mentions: { committed() { assert.fail("failed save must not commit a mention"); } } };
+	const plugin = { drafts, collapse: collapseStub(), settings: { cardWidth: 240 }, editorRenderers: new Set(), mentions: { committed() { assert.fail("failed save must not commit a mention"); } } };
 	let renderer;
 	const view = { state: EditorState.create({ doc: "Before after", extensions: [editorInfoField.init(() => info)] }), dom: doc.body, contentDOM: doc.body, scrollDOM: doc.body, requestMeasure() {},
 		dispatch(spec) { const previous = this.state, tr = previous.update(spec); this.state = tr.state; renderer?.update({ state: tr.state, startState: previous, view: this, transactions: [tr], changes: tr.changes, docChanged: tr.docChanged }); } };
@@ -369,7 +370,7 @@ test("Reading view replies use the resolved author, and a dismissed choice write
 function tableEditorFixture(text = "Prose\n\n| Header | Other |\n| --- | --- |\n| cell | end |", document = documentFixture(), sharedPlugin) {
 	const doc = document, info = { file: { path: "Note.md" }, editor: { editorComponent: {} } };
 	const drafts = sharedPlugin?.drafts ?? new DraftStore(), app = { scope: {}, keymap: { pushScope() {}, popScope() {} } };
-	const plugin = sharedPlugin ?? { drafts, app, settings: { enabled: true, cardWidth: 240 }, author: { get: () => "Alice" }, resolveAuthor: async () => "Alice", editorRenderers: new Set(), mentions: { bind() {}, bindComposer() {}, bindBody() {}, committed() {}, changed() {} } };
+	const plugin = sharedPlugin ?? { drafts, app, collapse: collapseStub(), settings: { enabled: true, cardWidth: 240 }, author: { get: () => "Alice" }, resolveAuthor: async () => "Alice", editorRenderers: new Set(), mentions: { bind() {}, bindComposer() {}, bindBody() {}, committed() {}, changed() {} } };
 	function editor(parent, source) {
 		const dom = parent.createDiv({ cls: "cm-editor" }), scrollDOM = dom.createDiv({ cls: "cm-scroller" }), contentDOM = scrollDOM.createDiv({ cls: "cm-content" });
 		const measures = [];
@@ -674,4 +675,186 @@ test("Reading view realigns when only the sizer resizes and watches it once", ()
 	assert.deepEqual(r.margin(), { reserve: "244px", cardWidth: "240px", cardLeft: "1148px" });
 	assert.equal(observes, 0);
 	r.destroy();
+});
+
+function collapseFixture(thread, { collapsedIn = {} } = {}) {
+	const f = composerFixture(), drafts = new DraftStore(); f.box.remove();
+	const data = { ...collapsedIn }, toggles = [];
+	const collapse = new CollapseState({ collapsed: () => data, save: async () => {}, redraw() {} });
+	const cb = { app: f.app, drafts, sourcePath: "Note.md", onEscape() {}, onPost: async () => true, onReply: async () => true, onEdit: async () => true, onDelete() { toggles.push("delete"); }, onResolve() { toggles.push("resolve"); }, renderBody(el, text) { el.setText(text); },
+		isCollapsed: (t) => collapse.isCollapsed("Note.md", t), onToggleCollapse: (t, collapsed) => { toggles.push(collapsed); collapse.set("Note.md", [api.threadKey(t)], collapsed); } };
+	return { f, drafts, data, toggles, cb, collapse, thread };
+}
+
+test("the first header is the toggle: it collapses the card, the one-line row expands it, and a chevron only shows the state", () => {
+	const thread = parseComments(commentMarkdown("Alice Brown", "Root comment", null, "one") + " " + commentMarkdown("Bob", "Reply", null, "two") + " " + commentMarkdown("Carol", "Second reply", null, "three"));
+	const { f, cb, toggles, data } = collapseFixture(thread), owner = new Component();
+	const card = buildCard(thread, cb, owner); f.doc.body.appendChild(card);
+	const row = card.querySelector(".irc-collapsed-row"), toggle = card.querySelector(".irc-header-toggle");
+	assert.equal(card.querySelectorAll(".irc-header-toggle").length, 1, "only the first message's header toggles");
+	assert.equal(toggle.parentElement, card.querySelector(".irc-card-header"), "the toggle is the header's author area");
+	assert.ok(toggle.querySelector(".irc-avatar") && toggle.querySelector(".irc-author-name"), "avatar and name are inside it");
+	assert.ok(toggle.querySelector(".irc-header-chevron"), "the chevron is an indicator inside the header");
+	assert.equal(card.querySelector(".irc-collapse-toggle"), null, "no separate chevron button");
+	assert.equal(toggle.getAttribute("role"), "button"); assert.equal(toggle.getAttribute("tabindex"), "0");
+	assert.equal(card.classList.contains("irc-collapsed"), false); assert.equal(toggle.getAttribute("aria-expanded"), "true");
+	assert.ok(row.querySelector(".irc-avatar"), "avatar on the line");
+	assert.equal(row.querySelector(".irc-collapsed-text").textContent, "Root comment");
+	assert.equal(row.querySelector(".irc-collapsed-replies").children[1].textContent, "2");
+	toggle.click();
+	assert.equal(card.classList.contains("irc-collapsed"), true); assert.deepEqual(toggles, [true]); assert.deepEqual(data, { "Note.md": ["one"] });
+	assert.equal(toggle.getAttribute("aria-expanded"), "false"); assert.equal(row.getAttribute("aria-expanded"), "false");
+	row.click();
+	assert.equal(card.classList.contains("irc-collapsed"), false); assert.deepEqual(toggles, [true, false]); assert.deepEqual(data, {});
+	assert.equal(toggle.getAttribute("aria-expanded"), "true"); assert.equal(row.getAttribute("aria-expanded"), "true");
+	owner.unload();
+});
+
+test("the header toggles from the keyboard: Enter and Space collapse it, the row expands it, other keys and key repeat do nothing, and the focus follows", () => {
+	const thread = parseComments(commentMarkdown("Alice Brown", "Root comment", null, "one"));
+	const { f, cb, toggles } = collapseFixture(thread), owner = new Component();
+	const card = buildCard(thread, cb, owner); f.doc.body.appendChild(card);
+	const row = card.querySelector(".irc-collapsed-row"), toggle = card.querySelector(".irc-header-toggle"), collapsed = () => card.classList.contains("irc-collapsed");
+	toggle.focus(); assert.equal(f.doc.activeElement, toggle);
+	const enter = key(toggle, { key: "Enter" });
+	assert.ok(collapsed()); assert.equal(enter.defaultPrevented, true); assert.equal(toggle.getAttribute("aria-expanded"), "false");
+	assert.equal(f.doc.activeElement, row, "the focus moves to the one-line row");
+	key(row, { key: " " });
+	assert.equal(collapsed(), false); assert.equal(toggle.getAttribute("aria-expanded"), "true"); assert.equal(f.doc.activeElement, toggle, "and back to the header");
+	const space = key(toggle, { key: " " });
+	assert.ok(collapsed()); assert.equal(space.defaultPrevented, true, "Space must not scroll the page");
+	key(row, { key: "Enter" }); assert.equal(collapsed(), false);
+	key(toggle, { key: "a" }); key(toggle, { key: "Tab" }); key(toggle, { key: "Enter", repeat: true });
+	assert.equal(collapsed(), false); assert.deepEqual(toggles, [true, false, true, false]);
+	owner.unload();
+});
+
+test("dragging to select text in the header does not collapse the card, but a plain click or a selection elsewhere does", () => {
+	const thread = parseComments(commentMarkdown("Alice Brown", "Root comment", null, "one") + " " + commentMarkdown("Bob", "Reply", null, "two"));
+	const { f, cb, toggles } = collapseFixture(thread), owner = new Component();
+	const card = buildCard(thread, cb, owner); f.doc.body.appendChild(card);
+	const toggle = card.querySelector(".irc-header-toggle"), name = card.querySelector(".irc-author-name"), body = card.querySelector(".irc-body"), collapsed = () => card.classList.contains("irc-collapsed");
+	const select = (text, anchorNode, focusNode = anchorNode) => { f.doc.getSelection = () => ({ isCollapsed: text === "", toString: () => text, anchorNode, focusNode }); };
+	select("Alice", name); toggle.click();
+	assert.equal(collapsed(), false, "selected text in the header"); assert.deepEqual(toggles, []);
+	select("Alic", body, name); toggle.click();
+	assert.equal(collapsed(), false, "a selection that ends in the header"); assert.deepEqual(toggles, []);
+	select("", name); toggle.click();
+	assert.equal(collapsed(), true, "an empty selection is a plain click"); assert.deepEqual(toggles, [true]);
+	card.querySelector(".irc-collapsed-row").click();
+	select("Root comment", body); toggle.click();
+	assert.equal(collapsed(), true, "text selected in the body, elsewhere in the card, does not block the click"); assert.deepEqual(toggles, [true, false, true]);
+	delete f.doc.getSelection;
+	owner.unload();
+});
+
+test("the header's buttons (resolve, edit, delete) never collapse the card, and a reply's author is plain text", () => {
+	const thread = parseComments(commentMarkdown("Alice Brown", "Root comment", null, "one") + " " + commentMarkdown("Bob", "Reply", null, "two"));
+	const { f, cb, toggles } = collapseFixture(thread), owner = new Component();
+	const card = buildCard(thread, cb, owner); f.doc.body.appendChild(card);
+	const header = card.querySelector(".irc-card-header"), collapsed = () => card.classList.contains("irc-collapsed");
+	for (const cls of [".irc-resolve", ".irc-edit", ".irc-delete"]) {
+		const button = header.querySelector(cls); assert.ok(button, cls); assert.notEqual(button.parentElement, card.querySelector(".irc-header-toggle"), `${cls} is outside the toggle`);
+		button.click(); key(button, { key: "Enter" }); key(button, { key: " " });
+		assert.equal(collapsed(), false, cls);
+	}
+	assert.deepEqual(toggles, ["resolve", "delete"], "resolve and delete still act; nothing collapsed");
+	const [, replyHeader] = card.querySelectorAll(".irc-card-header"), replyAuthor = replyHeader.querySelector(".irc-author");
+	assert.equal(replyAuthor.getAttribute("role"), undefined); assert.equal(replyAuthor.getAttribute("tabindex"), undefined); assert.equal(replyAuthor.classList.contains("irc-header-toggle"), false);
+	replyAuthor.click(); replyAuthor.querySelector(".irc-author-name").click(); key(replyAuthor, { key: "Enter" });
+	assert.equal(collapsed(), false); assert.deepEqual(toggles, ["resolve", "delete"]);
+	owner.unload();
+});
+
+test("the collapsed line falls back to the quote, and a thread with no replies shows no count", () => {
+	const thread = parseComments(commentMarkdown("", "", "Quoted passage here", "id"));
+	const { f, cb } = collapseFixture(thread), owner = new Component();
+	const card = buildCard(thread, cb, owner); f.doc.body.appendChild(card);
+	const text = card.querySelector(".irc-collapsed-text");
+	assert.equal(text.textContent, "Quoted passage here"); assert.ok(text.classes.has("irc-collapsed-quote"));
+	assert.equal(card.querySelector(".irc-collapsed-replies"), null); assert.equal(card.querySelector(".irc-avatar"), null);
+	owner.unload();
+});
+
+test("collapsing a card keeps the unsent reply and the edit in progress, and the line shows a draft mark", () => {
+	const thread = parseComments(commentMarkdown("Alice", "Root", null, "one") + " " + commentMarkdown("Bob", "Reply", null, "two"));
+	const { f, cb, drafts } = collapseFixture(thread), owner = new Component();
+	const card = buildCard(thread, cb, owner); f.doc.body.appendChild(card);
+	const mark = card.querySelector(".irc-collapsed-draft"); assert.equal(mark.classes.has("is-visible"), false);
+	const input = card.querySelector(".irc-reply").querySelector("textarea");
+	input.value = "Half-written reply"; input.dispatchEvent(new Event("input"));
+	assert.equal(mark.classes.has("is-visible"), true);
+	card.querySelector(".irc-header-toggle").click();
+	assert.ok(card.classes.has("irc-collapsed")); assert.ok(input.isConnected, "the composer stays in the card");
+	assert.equal(input.value, "Half-written reply"); assert.equal(drafts.reply("Note.md", thread[0]).text, "Half-written reply");
+	card.querySelector(".irc-collapsed-row").click();
+	assert.equal(input.value, "Half-written reply"); assert.equal(card.classList.contains("irc-collapsed"), false);
+	input.value = ""; input.dispatchEvent(new Event("input")); assert.equal(mark.classes.has("is-visible"), false);
+	owner.unload();
+});
+
+test("a card without a toggle callback has no collapse control, so other hosts are unchanged", () => {
+	const thread = parseComments(commentMarkdown("Alice", "Root", null, "one"));
+	const f = composerFixture(), drafts = new DraftStore(); f.box.remove();
+	const card = buildCard(thread, { app: f.app, drafts, sourcePath: "Note.md", onEscape() {}, onPost: async () => true, onReply: async () => true, onDelete() {}, onResolve() {}, renderBody() {} }, new Component());
+	assert.equal(card.querySelector(".irc-collapsed-row"), null); assert.equal(card.querySelector(".irc-header-toggle"), null);
+	assert.equal(card.querySelector(".irc-author").getAttribute("role"), undefined);
+});
+
+test("the layer applies the saved state on every render, so a collapsed card takes one line and the cards below move up", () => {
+	const comments = parseComments(commentMarkdown("Alice", "First", null, "one") + "\n\n" + commentMarkdown("Bob", "Second", null, "two"));
+	const { f, cb, data, collapse } = collapseFixture(comments);
+	const layer = new CardLayer(f.doc.body, 240);
+	const items = comments.map((comment) => ({ thread: [comment], top: 0 }));
+	layer.render(items, cb);
+	const [first, second] = layer.el.querySelectorAll(".irc-card");
+	first.offsetHeight = 300; layer.resizeObserver.callback();
+	assert.equal(second.style.top, "308px");
+	collapse.set("Note.md", ["one"], true); layer.render(items, cb);
+	assert.ok(first.classes.has("irc-collapsed")); assert.equal(second.classList.contains("irc-collapsed"), false);
+	first.offsetHeight = 30; layer.resizeObserver.callback();
+	assert.equal(second.style.top, "38px", "the card below sits right under the one-line card");
+	collapse.set("Note.md", ["one"], false); layer.render(items, cb);
+	assert.equal(first.classList.contains("irc-collapsed"), false);
+	// A plugin reload: a new layer and store, built from what data.json kept.
+	data["Note.md"] = ["two"]; layer.destroy();
+	const reloaded = new CardLayer(f.doc.body, 240); reloaded.render(items, cb);
+	const [again, other] = reloaded.el.querySelectorAll(".irc-card");
+	assert.equal(again.classList.contains("irc-collapsed"), false); assert.ok(other.classes.has("irc-collapsed"));
+	reloaded.destroy();
+});
+
+test("collapsing, expanding and a reply never change the note; a reply opens a collapsed card", () => {
+	const source = "Intro\n\n" + commentMarkdown("Alice", "First comment", null, "one") + "\n\n" + commentMarkdown("Bob", "Second", null, "two");
+	const f = tableEditorFixture(source); let writes = 0;
+	const data = {};
+	f.plugin.collapse = new CollapseState({ collapsed: () => data, save: async () => {}, redraw: () => f.root.renderer.redraw() });
+	const dispatch = f.root.dispatch.bind(f.root); f.root.dispatch = (spec) => { writes++; dispatch(spec); };
+	f.root.flush();
+	const cards = () => f.root.renderer.layer.el.querySelectorAll(".irc-card");
+	assert.equal(cards().length, 2);
+	const [first, second] = cards();
+	first.querySelector(".irc-header-toggle").click(); f.root.flush();
+	assert.ok(first.classes.has("irc-collapsed")); assert.deepEqual(data, { "Note.md": ["one"] });
+	second.querySelector(".irc-header-toggle").click(); f.root.flush();
+	assert.deepEqual(data, { "Note.md": ["one", "two"] });
+	assert.equal(f.root.state.doc.toString(), source); assert.equal(writes, 0, "no transaction reached the editor");
+	// A reply arrives in the second thread (e.g. from an agent): that card opens, the other stays collapsed.
+	const reply = " " + commentMarkdown("Agent", "Reply", null, "three");
+	f.root.dispatch({ changes: { from: source.length, insert: reply } }); f.root.flush();
+	assert.deepEqual(data, { "Note.md": ["one"] });
+	const [again, other] = cards(); assert.ok(again.classes.has("irc-collapsed")); assert.equal(other.classList.contains("irc-collapsed"), false);
+	assert.equal(other.querySelectorAll(".irc-message").length, 2);
+	f.destroy();
+});
+
+test("a comment about to receive focus is shown even if its thread was saved as collapsed", () => {
+	const source = "Intro " + commentMarkdown("Alice", "", null, "fresh");
+	const f = tableEditorFixture(source); f.drafts.start("Note.md", "fresh");
+	const data = { "Note.md": ["fresh"] };
+	f.plugin.collapse = new CollapseState({ collapsed: () => data, save: async () => {}, redraw() {} });
+	f.root.renderer.requestDraftFocus("fresh", f.root); f.root.flush();
+	const card = f.root.renderer.layer.el.querySelector(".irc-card");
+	assert.equal(card.classList.contains("irc-collapsed"), false); assert.deepEqual(data, {});
+	f.destroy();
 });

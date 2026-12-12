@@ -1,5 +1,5 @@
 import { Component } from "obsidian";
-import { buildCard, CardCallbacks } from "./card";
+import { applyCollapsed, buildCard, CardCallbacks } from "./card";
 import { ParsedComment } from "./parser";
 
 export interface AnchorItem {
@@ -74,6 +74,9 @@ export class CardLayer {
 				this.resizeObserver.observe(card);
 				this.cards.set(key, card);
 			}
+			// The state lives in the plugin data, so it is re-read on every render.
+			const card = this.cards.get(key);
+			if (card && cb.onToggleCollapse) applyCollapsed(card, cb.isCollapsed?.(item.thread) ?? false);
 		}
 
 		// Drop cards that are no longer present.
